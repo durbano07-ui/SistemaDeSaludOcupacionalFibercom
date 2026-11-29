@@ -1,0 +1,445 @@
+// Receta y certificado (formatos de Modelo_Documentos/) con la paleta FIBERCOM.
+// Se ven en el modal y se imprimen en A4 (ver @media print en _medico.scss).
+
+$tinta-alarma: #fff8e6;
+$tinta-advertencia: #fff1f1;
+$tinta-suave: #f4f4f4;
+$gris-texto: #525252;
+
+%documento {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1.75rem 2rem;
+  overflow: hidden;
+  background-color: #fff;
+  border: 1px solid var(--cds-border-subtle);
+  color: var(--smo-negro);
+  font-size: 0.875rem;
+  line-height: 1.45;
+
+  // Los estilos base de Carbon fijan tamaños propios para títulos y párrafos: aquí manda el
+  // documento. :where() no suma especificidad, así cada clase (títulos, etiquetas) conserva su tamaño.
+  :where(h2, h3, h4, p, li, dt, dd) {
+    font-size: inherit;
+    line-height: inherit;
+  }
+}
+
+// ------------------------------------------------------------------ receta
+.smo-receta {
+  @extend %documento;
+
+  &__cabecera {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding-block-end: 1rem;
+    border-block-end: 2px solid var(--smo-negro);
+
+    .smo-logo {
+      align-self: flex-start;
+      padding-inline: 0;
+    }
+  }
+
+  &__fecha {
+    position: absolute;
+    inset-block-start: 0.25rem;
+    inset-inline-end: 0;
+    padding: 0.25rem 0.75rem;
+    background-color: $tinta-suave;
+    border-radius: 1rem;
+    color: $gris-texto;
+    font-size: 0.75rem;
+  }
+
+  &__titulo {
+    margin-block-start: 0.5rem;
+    font-size: 1.5rem;
+    font-weight: 700;
+    letter-spacing: 0.2em;
+  }
+
+  &__subtitulo {
+    padding-block-end: 0.375rem;
+    border-block-end: 3px solid var(--smo-rojo);
+    color: $gris-texto;
+    font-size: 0.8125rem;
+    letter-spacing: 0.08em;
+  }
+
+  &__paciente {
+    padding: 0.75rem 1rem;
+    border-inline-start: 4px solid var(--smo-rojo);
+
+    h3 {
+      margin-block-end: 0.75rem;
+      font-size: 0.8125rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+    }
+
+    dl {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 0.5rem 1rem;
+    }
+  }
+
+  &__dato {
+    display: flex;
+    flex-direction: column;
+
+    dt {
+      font-size: 0.75rem;
+      font-weight: 700;
+    }
+
+    &--ancho {
+      grid-column: span 2;
+    }
+  }
+
+  &__diagnostico {
+    display: block;
+  }
+
+  &__codigo {
+    display: inline-block;
+    padding: 0 0.375rem;
+    background-color: var(--smo-negro);
+    border-radius: 0.5rem;
+    color: #fff;
+    font-size: 0.75rem;
+    font-weight: 700;
+  }
+
+  // Bloque "Rp." de cada medicamento
+  &__rp {
+    display: grid;
+    grid-template-columns: 5rem minmax(0, 1fr) 12rem;
+    border: 1px solid var(--cds-border-subtle);
+    break-inside: avoid;
+  }
+
+  &__rp-marca {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding-block-start: 1rem;
+    background-color: $tinta-suave;
+
+    strong {
+      font-size: 1.375rem;
+    }
+
+    span {
+      color: $gris-texto;
+      font-size: 0.6875rem;
+    }
+  }
+
+  &__rp-detalle {
+    padding: 0.75rem 1rem;
+
+    > div {
+      display: grid;
+      grid-template-columns: 7.5rem 1fr;
+      padding-block: 0.25rem;
+      border-block-end: 1px dashed var(--cds-border-subtle);
+    }
+
+    dt {
+      font-size: 0.6875rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+    }
+
+    dd {
+      font-size: 0.8125rem;
+    }
+  }
+
+  &__numero {
+    color: $gris-texto;
+    font-size: 0.75rem;
+  }
+
+  &__medicamento {
+    font-size: 0.9375rem;
+  }
+
+  &__rp-indicaciones {
+    padding: 0.75rem 1rem;
+    border-inline-start: 1px solid var(--cds-border-subtle);
+    font-size: 0.8125rem;
+
+    h4 {
+      margin-block-end: 0.375rem;
+      font-size: 0.6875rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+    }
+  }
+
+  &__advertencias {
+    padding: 0.75rem 1rem;
+    background-color: $tinta-advertencia;
+    border: 1px solid #f4b8b8;
+
+    h3 {
+      display: flex;
+      align-items: center;
+      gap: 0.375rem;
+      margin-block-end: 0.25rem;
+      color: var(--smo-error);
+      font-size: 0.875rem;
+      font-weight: 700;
+
+      svg {
+        fill: var(--smo-error);
+      }
+    }
+  }
+
+  &__notas {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    border: 1px solid var(--cds-border-subtle);
+    break-inside: avoid;
+
+    section {
+      padding: 0.75rem 1rem;
+    }
+
+    h3 {
+      margin-block-end: 0.375rem;
+      font-size: 0.75rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+    }
+  }
+
+  &__alarma {
+    background-color: $tinta-alarma;
+  }
+
+  &__recomendaciones {
+    background-color: $tinta-suave;
+    border-inline-start: 1px solid var(--cds-border-subtle);
+  }
+
+  &__pie {
+    padding-block-start: 0.75rem;
+    border-block-start: 1px solid var(--cds-border-subtle);
+    color: $gris-texto;
+    font-size: 0.6875rem;
+  }
+
+  &__articulo {
+    color: var(--smo-rojo);
+  }
+
+  &__conserve {
+    color: #8d8d8d;
+  }
+
+  @media (max-width: 42rem) {
+    padding: 1rem;
+
+    &__paciente dl {
+      grid-template-columns: 1fr 1fr;
+    }
+
+    &__rp {
+      grid-template-columns: 1fr;
+    }
+
+    &__rp-indicaciones {
+      border-inline-start: 0;
+      border-block-start: 1px solid var(--cds-border-subtle);
+    }
+
+    &__notas {
+      grid-template-columns: 1fr;
+    }
+  }
+}
+
+// ------------------------------------------------------- firma (ambos)
+.smo-doc-firma {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: end;
+  gap: 2rem;
+  margin-block-start: 2.5rem;
+  break-inside: avoid;
+
+  &__persona {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    font-size: 0.75rem;
+  }
+
+  &__linea {
+    inline-size: 80%;
+    margin-block-end: 0.375rem;
+    border-block-start: 1px solid var(--smo-negro);
+
+    &--larga {
+      inline-size: 18rem;
+      max-inline-size: 100%;
+    }
+  }
+
+  &__digital {
+    padding: 1rem;
+    border: 1px dashed #a8a8a8;
+    color: #8d8d8d;
+    font-size: 0.6875rem;
+    text-align: center;
+  }
+}
+
+// ------------------------------------------------------------- certificado
+.smo-certificado {
+  @extend %documento;
+  font-size: 0.875rem;
+
+  > p,
+  > ul {
+    position: relative;
+  }
+
+  &__marca {
+    position: absolute;
+    inset-block-start: 45%;
+    inset-inline-start: 50%;
+    color: rgb(29 29 27 / 4%);
+    font-size: 5.5rem;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    pointer-events: none;
+    transform: translate(-50%, -50%) rotate(-45deg);
+    white-space: nowrap;
+  }
+
+  &__cabecera {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+
+    .smo-logo {
+      padding-inline: 0;
+    }
+  }
+
+  &__lugar {
+    font-weight: 700;
+  }
+
+  &__titulo {
+    margin-block: 0.5rem;
+    font-size: 1.25rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-align: center;
+  }
+
+  &__datos {
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+    padding-inline-start: 2rem;
+    list-style: disc;
+  }
+
+  &__diagnosticos {
+    padding-inline-start: 1.5rem;
+    font-weight: 700;
+  }
+
+  &__contingencia {
+    font-weight: 700;
+  }
+
+  &__firma {
+    padding-block-start: 1.5rem;
+    border-block-start: 1px solid var(--cds-border-subtle);
+  }
+
+  &__medico {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.125rem;
+    margin-block-start: 1.5rem;
+
+    strong {
+      font-size: 1rem;
+    }
+
+    span {
+      color: $gris-texto;
+    }
+  }
+
+  &__pie {
+    padding-block-start: 0.75rem;
+    border-block-start: 1px solid var(--cds-border-subtle);
+    color: $gris-texto;
+    font-size: 0.6875rem;
+    text-align: center;
+  }
+
+  @media (max-width: 42rem) {
+    padding: 1rem;
+  }
+}
+
+// Al imprimir, más compacto para que cada documento quepa en una hoja A4
+@media print {
+  .smo-receta,
+  .smo-certificado {
+    gap: 0.5rem;
+    font-size: 9.5pt;
+  }
+
+  .smo-receta__titulo {
+    font-size: 18pt;
+  }
+
+  .smo-receta__paciente,
+  .smo-receta__rp-detalle,
+  .smo-receta__rp-indicaciones,
+  .smo-receta__advertencias,
+  .smo-receta__notas section {
+    padding-block: 0.375rem;
+  }
+
+  .smo-receta__rp-detalle > div {
+    padding-block: 0.125rem;
+  }
+
+  .smo-doc-firma {
+    margin-block-start: 1.25rem;
+  }
+
+  .smo-certificado__titulo {
+    margin-block: 0.5rem;
+    font-size: 15pt;
+  }
+
+  .smo-certificado__firma {
+    padding-block-start: 1rem;
+  }
+
+  .smo-certificado__medico {
+    margin-block-start: 0.75rem;
+  }
+}
