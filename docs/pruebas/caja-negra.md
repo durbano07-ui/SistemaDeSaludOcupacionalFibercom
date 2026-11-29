@@ -82,7 +82,7 @@ Casos CN-13 a CN-19 (una prueba recorre la secuencia completa).
 | CN-30 a CN-33 | RN-08 reposo 1–365 días          | 0 · 1 · 365 · 366             | 400 · 201 · 201 · 400 |
 | CN-34 a CN-37 | RN-07 cantidad > 0               | 0 · 1 · 9999 · 10000          | 400 · 201 · 201 · 400 |
 | CN-38, CN-39  | Hasta 5 diagnósticos adicionales | 5 · 6                         | 201 · 400             |
-| CN-40, CN-41  | RN-04 fecha no futura            | hace 1 h · dentro de 1 h      | 201 · 400             |
+| CN-40, CN-41  | RN-04 fecha no futura            | hace 1 h · mañana             | 201 · 400             |
 | CN-42, CN-43  | RN-04 próxima cita posterior     | mismo día · día siguiente     | 400 · 201             |
 | CN-44 a CN-46 | Motivo obligatorio               | vacío · espacios · 1 carácter | 400 · 400 · 201       |
 

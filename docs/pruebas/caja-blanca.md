@@ -74,7 +74,7 @@ falso, `Reflector` falso, reloj simulado), de modo que cada decisión se pueda f
 | `ReportesService.valorIndicador`             | `apps/api/src/modules/reportes/reportes.service.ts`    |             `switch` de 5 |      5 |                 2 |
 | `ReportesService.registroMensual`            | ídem                                                   |                         4 |      5 |                 2 |
 | `ReportesService.informeTrimestral`          | ídem                                                   |                         3 |      4 |                 2 |
-| `ReportesService.morbilidad`                 | ídem                                                   |                         3 |      4 |                 4 |
+| `ReportesService.morbilidad`                 | ídem                                                   |                         2 |      3 |                 4 |
 | `RegistroRendimiento.registrar` / `resumen`  | `…/estadisticas/registro-rendimiento.ts`               |                     3 / 3 |  4 / 4 |  2 + 3 existentes |
 | `alertasSignosVitales`                       | `packages/shared/src/atenciones/reglas.ts`             |                         8 |      9 |  3 + 3 existentes |
 | `fechaHoraSchema` (en `nuevaAtencionSchema`) | `…/atenciones/atencion.schema.ts`                      |                         3 |      4 |                 3 |
@@ -96,9 +96,9 @@ Nodos de decisión del grafo de flujo:
 | D4   |    91 | hay diagnósticos adicionales                     | C6, C15 / C10                        |
 | D5   |    95 | algún adicional no existe                        | C6 / C15                             |
 | D6   |   102 | `proximaCita && proximaCita <= día UTC`          | C7 / C19                             |
-| D7   |   109 | la receta tiene medicamentos                     | C8, C16 / C17                        |
-| D8   |   115 | algún medicamento no existe                      | C8 / C16                             |
-| D9   |   122 | alergia `&&` sin "Recetar de todos modos"        | C9 / C16                             |
+| D7   |   114 | hay alergias `&&` la receta tiene medicamentos   | C8, C16 / C17                        |
+| D8   |   124 | lo escrito se reconoce en el catálogo (`?.`)     | C16 / C8                             |
+| D9   |   127 | alergia `&&` sin "Recetar de todos modos"        | C9 / C16                             |
 | D10  |   137 | bucle de reintentos (`for (;;)`)                 | C20–C22                              |
 | D11  |   148 | hay caso abierto (fila)                          | C11 / C10                            |
 | D12  |   151 | `abierto && día < apertura`                      | C12 / C11                            |
@@ -123,7 +123,7 @@ Caminos básicos (archivo `registro-atencion.caja-blanca.test.ts`):
 | C4 / C5 | CIE-10 inexistente / inactivo                                 | 400                                                        |
 | C6      | Un diagnóstico adicional no existe                            | 400                                                        |
 | C7      | Atención a las 20:00 con cita al día siguiente (CHECK en UTC) | 400, sin abrir transacción                                 |
-| C8      | Medicamento de la receta inexistente                          | 400                                                        |
+| C8      | Medicamento escrito que no está en el catálogo (con alergias) | Se guarda el texto, sin alerta                             |
 | C9      | Alergia sin confirmar                                         | 422 con las coincidencias, sin transacción                 |
 | C10     | Camino mínimo: primera sin caso, sin receta, sin certificado  | Guarda; `idCasoCerrado` null                               |
 | C11     | Primera con caso abierto                                      | Cierra el caso (RN-01) y abre otro                         |
@@ -156,7 +156,7 @@ Caminos básicos (archivo `registro-atencion.caja-blanca.test.ts`):
 T1 trimestre con los 5 indicadores y meta ausente · T2 los 4 trimestres con meses vacíos · M1 un mes
 con observación vacía y sin receta · M2 año completo, 31-dic 22:00 de Ecuador en diciembre, tipo de
 evento desconocido y varios medicamentos · O período por mes, trimestre y año (rango UTC) · O
-tratamiento con los 2 más recetados y "Sin receta" · consolidado y gestión · delegación de opciones.
+porcentaje sobre las atenciones primeras · consolidado y gestión · delegación de opciones.
 
 ## 6. Resultados
 
