@@ -97,7 +97,13 @@ export class ReportesService {
       const id = d.recetaMedica.idAtencion;
       medicamentos.set(id, [
         ...(medicamentos.get(id) ?? []),
-        { ...d.medicamento, dosis: d.dosis, frecuencia: d.frecuencia },
+        {
+          // Recetas nuevas: texto libre (ya incluye la concentración). Anteriores: catálogo.
+          nombre: d.medicamentoTexto ?? d.medicamento?.nombre ?? '',
+          concentracion: d.medicamentoTexto ? '' : (d.medicamento?.concentracion ?? ''),
+          dosis: d.dosis,
+          frecuencia: d.frecuencia,
+        },
       ]);
     }
 
@@ -203,25 +209,15 @@ export class ReportesService {
         : [1, 12, `Año ${f.anio}`];
     const sql = filtroSql(f, mesDesde, mesHasta);
     const { totalPrimeras, filas } = await this.repositorio.morbilidad(sql, f.limite);
-    const recetados = await this.repositorio.medicamentosPorCie10(
-      sql,
-      filas.map((fila) => fila.codigo),
-    );
 
     return {
       anio: f.anio,
       periodo,
       totalPrimeras,
-      filas: filas.map((fila) => {
-        const dos = recetados.filter((r) => r.codigo === fila.codigo).slice(0, 2);
-        return {
-          ...fila,
-          porcentaje: porcentajeDe(fila.casos, totalPrimeras),
-          tratamiento: dos.length
-            ? dos.map((r) => `${r.nombre} ${r.concentracion}`).join(', ')
-            : 'Sin receta',
-        };
-      }),
+      filas: filas.map((fila) => ({
+        ...fila,
+        porcentaje: porcentajeDe(fila.casos, totalPrimeras),
+      })),
     };
   }
 

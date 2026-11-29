@@ -33,7 +33,6 @@ const CIE10_EXTRA = [
 describe('Caja negra (API)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
-  let meds: Awaited<ReturnType<typeof catalogos>>;
   const tokens: Record<string, string> = {};
 
   const http = () => request(app.getHttpServer());
@@ -60,7 +59,7 @@ describe('Caja negra (API)', () => {
   beforeAll(async () => {
     app = await crearApp();
     prisma = app.get(PrismaService);
-    meds = await catalogos(prisma);
+    await catalogos(prisma); // el catálogo da el grupo farmacológico de lo escrito (RN-06)
     for (const [idCie10, descripcion] of CIE10_EXTRA) {
       await prisma.cie10.upsert({
         where: { idCie10 },
@@ -207,7 +206,7 @@ describe('Caja negra (API)', () => {
       const receta = {
         medicamentos: [
           {
-            idMedicamento: meds.paracetamol,
+            medicamento: 'Paracetamol 500 mg tableta',
             cantidad,
             dosis: '1',
             frecuencia: 'c/8 h',
@@ -232,12 +231,12 @@ describe('Caja negra (API)', () => {
       );
     });
 
-    it('CN-40 · fecha de hace 1 hora → 201; CN-41 · dentro de 1 hora (futura) → 400', async () => {
+    it('CN-40 · fecha de hace 1 hora → 201; CN-41 · mañana (futura) → 400', async () => {
       await registrar(
         atencion(await nuevo(), { fecha: new Date(Date.now() - 3_600_000).toISOString() }),
       ).expect(201);
       const r = await registrar(
-        atencion(await nuevo(), { fecha: new Date(Date.now() + 3_600_000).toISOString() }),
+        atencion(await nuevo(), { fecha: new Date(Date.now() + 86_400_000).toISOString() }),
       );
       expect(r.status).toBe(400);
       expect(r.body.errores).toContainEqual({
@@ -306,7 +305,12 @@ describe('Caja negra (API)', () => {
       expect(resumen.body.casoAbierto.cie10.codigo).toBe('J06.9');
     });
 
-    // RN-06: alergias del paciente × medicamento recetado × "Recetar de todos modos"
+    // RN-06: alergias del paciente × medicamento recetado × "Recetar de todos modos". El médico
+    // escribe el medicamento; el grupo (Penicilinas) se reconoce con el catálogo.
+    const ESCRITO = {
+      amoxicilina: 'Amoxicilina 500 mg cápsula',
+      paracetamol: 'Paracetamol 500 mg tableta',
+    } as const;
     it.each([
       ['CN-59', null, 'amoxicilina', false, 201],
       ['CN-60', 'Penicilina', 'paracetamol', false, 201],
@@ -320,7 +324,7 @@ describe('Caja negra (API)', () => {
         const receta = {
           medicamentos: [
             {
-              idMedicamento: meds[medicamento],
+              medicamento: ESCRITO[medicamento],
               cantidad: 10,
               dosis: '1',
               frecuencia: 'c/8 h',

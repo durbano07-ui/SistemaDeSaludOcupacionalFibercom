@@ -53,7 +53,6 @@ function servicio(datos: {
     totalPrimeras: number;
     filas: { codigo: string; descripcion: string; casos: number }[];
   };
-  recetados?: { codigo: string; nombre: string; concentracion: string; veces: number }[];
 }) {
   const repo = {
     conteosPorMes: vi.fn(() => Promise.resolve(datos.conteos ?? [])),
@@ -63,6 +62,7 @@ function servicio(datos: {
         (datos.detalles ?? []).map((d) => ({
           dosis: d.dosis,
           frecuencia: d.frecuencia,
+          medicamentoTexto: null,
           recetaMedica: { idAtencion: d.idAtencion },
           medicamento: { nombre: d.nombre, concentracion: d.concentracion },
         })),
@@ -70,7 +70,6 @@ function servicio(datos: {
     ),
     metas: vi.fn(() => Promise.resolve(datos.metas ?? [])),
     morbilidad: vi.fn(() => Promise.resolve(datos.morbilidad ?? { totalPrimeras: 0, filas: [] })),
-    medicamentosPorCie10: vi.fn(() => Promise.resolve(datos.recetados ?? [])),
     conteoPor: vi.fn(() => Promise.resolve([])),
   };
   return { s: new ReportesService(repo as unknown as ReportesRepositorio), repo };
@@ -215,11 +214,6 @@ describe('Caja blanca · ReportesService.morbilidad (V(G) = 4)', () => {
       { codigo: 'S61.0', descripcion: 'Herida', casos: 1 },
     ],
   };
-  const recetados = [
-    { codigo: 'J06.9', nombre: 'Paracetamol', concentracion: '500 mg', veces: 5 },
-    { codigo: 'J06.9', nombre: 'Loratadina', concentracion: '10 mg', veces: 2 },
-    { codigo: 'J06.9', nombre: 'Amoxicilina', concentracion: '500 mg', veces: 1 },
-  ];
 
   it.each([
     ['mes', { mes: 3 }, 'Marzo 2026', ['2026-03-01T05:00:00Z', '2026-04-01T05:00:00Z']],
@@ -233,7 +227,7 @@ describe('Caja blanca · ReportesService.morbilidad (V(G) = 4)', () => {
   ])(
     'O · período por %s: rango UTC y texto del período',
     async (_c, periodo, texto, [desde, hasta]) => {
-      const { s, repo } = servicio({ morbilidad, recetados });
+      const { s, repo } = servicio({ morbilidad });
       const r = await s.morbilidad({ anio: 2026, limite: 20, ...periodo });
       expect(r.periodo).toBe(texto);
       expect(repo.morbilidad.mock.calls[0]).toMatchObject([
@@ -243,8 +237,8 @@ describe('Caja blanca · ReportesService.morbilidad (V(G) = 4)', () => {
     },
   );
 
-  it('O · tratamiento: los 2 más recetados; sin recetas "Sin receta"; % sobre las primeras', async () => {
-    const { s } = servicio({ morbilidad, recetados });
+  it('O · % sobre las atenciones primeras', async () => {
+    const { s } = servicio({ morbilidad });
     const r = await s.morbilidad({ anio: 2026, limite: 20 });
     expect(r.filas).toEqual([
       {
@@ -252,14 +246,12 @@ describe('Caja blanca · ReportesService.morbilidad (V(G) = 4)', () => {
         descripcion: 'Infección',
         casos: 3,
         porcentaje: 75,
-        tratamiento: 'Paracetamol 500 mg, Loratadina 10 mg',
       },
       {
         codigo: 'S61.0',
         descripcion: 'Herida',
         casos: 1,
         porcentaje: 25,
-        tratamiento: 'Sin receta',
       },
     ]);
   });

@@ -24,7 +24,6 @@ describe('Atenciones médicas (integración)', () => {
   let tokenMedico: string;
   let tokenApoyo: string;
   let idMedico: number;
-  let meds: Awaited<ReturnType<typeof catalogos>>;
 
   /** Hace 1 hora: dentro del mismo día local salvo justo después de medianoche. */
   const haceUnaHora = () => new Date(Date.now() - 3_600_000).toISOString();
@@ -49,7 +48,7 @@ describe('Atenciones médicas (integración)', () => {
   beforeAll(async () => {
     app = await crearApp();
     prisma = app.get(PrismaService);
-    meds = await catalogos(prisma);
+    await catalogos(prisma); // el catálogo da el grupo farmacológico de lo escrito (RN-06)
     idMedico = await usuarioSistema(
       prisma,
       'prueba_clin_medico',
@@ -144,7 +143,7 @@ describe('Atenciones médicas (integración)', () => {
         receta: {
           medicamentos: [
             {
-              idMedicamento: meds.paracetamol,
+              medicamento: 'Paracetamol 500 mg tableta',
               cantidad: 10,
               dosis: '1',
               frecuencia: 'c/8 h',
@@ -209,7 +208,7 @@ describe('Atenciones médicas (integración)', () => {
     const receta = {
       medicamentos: [
         {
-          idMedicamento: meds.amoxicilina,
+          medicamento: 'Amoxicilina 500 mg cápsula',
           cantidad: 21,
           dosis: '1 cápsula',
           frecuencia: 'c/8 h',
@@ -221,8 +220,7 @@ describe('Atenciones médicas (integración)', () => {
     const sinConfirmar = await registrar(atencion(idPaciente, { receta })).expect(422);
     expect(sinConfirmar.body.alergias).toEqual([
       {
-        idMedicamento: meds.amoxicilina,
-        medicamento: 'Amoxicilina',
+        medicamento: 'Amoxicilina 500 mg cápsula',
         alergia: 'penicilina',
         por: 'grupo',
       },
@@ -284,7 +282,7 @@ describe('Atenciones médicas (integración)', () => {
             receta: {
               medicamentos: [
                 {
-                  idMedicamento: meds.paracetamol,
+                  medicamento: 'Paracetamol 500 mg tableta',
                   cantidad: 9,
                   dosis: '1 tableta',
                   frecuencia: 'c/8 h',
@@ -308,16 +306,25 @@ describe('Atenciones médicas (integración)', () => {
       fechaInicio: '2026-11-26',
       fechaFin: '2026-11-28',
     });
+    // Medicamento escrito libremente: sin presentación ni concentración aparte (bd/06)
     expect(detalle.receta?.medicamentos[0]).toMatchObject({
-      nombre: 'Paracetamol',
-      presentacion: 'Tableta',
+      nombre: 'Paracetamol 500 mg tableta',
+      presentacion: null,
+      concentracion: null,
     });
+    expect(detalle.evolucion.tratamiento).toBeNull();
     expect(detalle.medico).toEqual({
       nombres: 'Usuario',
       apellidos: 'Clínico medico_ocupacional',
+      cedula: '0200000040',
       codigoMedico: 'MSP-PRUEBA',
     });
-    expect(detalle.paciente.apellidos).toBe('Detalle Prueba');
+    expect(detalle.paciente).toMatchObject({
+      apellidos: 'Detalle Prueba',
+      fechaNacimiento: '1990-03-10',
+      alergias: null,
+      numeroHistoria: null,
+    });
   });
 
   it('búsqueda de pacientes (varias palabras, sin tildes), resumen, mes e historial paginado', async () => {

@@ -25,15 +25,16 @@ interface Escenario {
   } | null;
   cie10?: { estado: string } | null;
   adicionalesActivos?: number;
-  medicamentos?: { idMedicamento: number; nombre: string; grupoFarmacologico: string | null }[];
+  /** Catálogo de medicamentos (solo para reconocer el grupo farmacológico de lo escrito). */
+  medicamentos?: { nombre: string; grupoFarmacologico: string | null }[];
   casoAbierto?: { id_caso: bigint; fecha_apertura: Date } | null;
   /** Errores que lanza la transacción en los primeros intentos. */
   fallos?: unknown[];
 }
 
 const PACIENTE = { nombreUsuario: null, estado: 'activo', historiaClinica: null };
-const AMOXICILINA = { idMedicamento: 1, nombre: 'Amoxicilina', grupoFarmacologico: 'Penicilinas' };
-const PARACETAMOL = { idMedicamento: 2, nombre: 'Paracetamol', grupoFarmacologico: 'Analgésicos' };
+const AMOXICILINA = { nombre: 'Amoxicilina', grupoFarmacologico: 'Penicilinas' };
+const PARACETAMOL = { nombre: 'Paracetamol', grupoFarmacologico: 'Analgésicos' };
 
 /** Prisma falso: cada método devuelve lo que pide el escenario y registra cómo se llamó. */
 function prismaFalso(e: Escenario = {}) {
@@ -85,8 +86,8 @@ const base: NuevaAtencionEntrada = {
 };
 const datos = (cambios: Partial<NuevaAtencionEntrada> = {}) =>
   nuevaAtencionSchema.parse({ ...base, ...cambios });
-const detalle = (idMedicamento: number) => ({
-  idMedicamento,
+const detalle = (medicamento: string) => ({
+  medicamento,
   cantidad: 10,
   dosis: '1 tableta',
   frecuencia: 'cada 8 horas',
@@ -139,11 +140,21 @@ describe('Caja blanca · registrarAtencion — comprobaciones previas (D1–D9)'
     expect(mock.$transaction).not.toHaveBeenCalled();
   });
 
-  it('C8 · D7 y D8 verdaderas (un medicamento de la receta no existe) → 400', async () => {
-    const { prisma } = prismaFalso({ medicamentos: [] });
-    await expect(
-      registrarAtencion(prisma, datos({ receta: { medicamentos: [detalle(1)] } }), 1),
-    ).rejects.toThrow('Algún medicamento de la receta no existe o está inactivo');
+  it('C8 · D7 verdadera y D8 falsa (lo escrito no está en el catálogo) → se guarda sin alerta', async () => {
+    const { prisma, tx, mock } = prismaFalso({
+      paciente: { ...PACIENTE, historiaClinica: { alergias: 'Penicilina' } },
+      medicamentos: [AMOXICILINA],
+    });
+    const r = await registrarAtencion(
+      prisma,
+      datos({ receta: { medicamentos: [detalle('Loratadina 10 mg tableta')] } }),
+      1,
+    );
+    expect(mock.medicamento.findMany).toHaveBeenCalledOnce();
+    expect(r.advertencias.alergias).toEqual([]);
+    expect(tx.recetaDetalle.createMany.mock.calls[0]).toMatchObject([
+      { data: [{ idReceta: 70, medicamentoTexto: 'Loratadina 10 mg tableta' }] },
+    ]);
   });
 
   it('C9 · D9 verdadera (alergia sin "Recetar de todos modos") → 422 con las coincidencias', async () => {
@@ -153,12 +164,12 @@ describe('Caja blanca · registrarAtencion — comprobaciones previas (D1–D9)'
     });
     const error = await registrarAtencion(
       prisma,
-      datos({ receta: { medicamentos: [detalle(1)] } }),
+      datos({ receta: { medicamentos: [detalle('Amoxicilina 500 mg cápsula')] } }),
       1,
     ).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(UnprocessableEntityException);
     expect((error as UnprocessableEntityException).getResponse()).toMatchObject({
-      alergias: [{ medicamento: 'Amoxicilina', por: 'grupo' }],
+      alergias: [{ medicamento: 'Amoxicilina 500 mg cápsula', por: 'grupo' }],
     });
     expect(mock.$transaction).not.toHaveBeenCalled();
   });
@@ -247,21 +258,35 @@ describe('Caja blanca · registrarAtencion — transacción (D10–D21)', () => 
     });
     const r = await registrarAtencion(
       prisma,
-      datos({ receta: { medicamentos: [detalle(1), detalle(2)], recetarDeTodosModos: true } }),
+      datos({
+        receta: {
+          medicamentos: [
+            detalle('Amoxicilina 500 mg cápsula'),
+            detalle('Paracetamol 500 mg tableta'),
+          ],
+          recetarDeTodosModos: true,
+        },
+      }),
       1,
     );
     expect(r.advertencias.alergias).toHaveLength(1);
     expect(tx.recetaMedica.create.mock.calls[0]).toMatchObject([
       {
         data: {
-          advertencias: 'Alergias registradas: Penicilina. Recetado de todos modos: Amoxicilina.',
+          advertencias:
+            'Alergias registradas: Penicilina. Recetado de todos modos: Amoxicilina 500 mg cápsula.',
           recomendaciones: null,
           signosAlarma: null,
         },
       },
     ]);
     expect(tx.recetaDetalle.createMany.mock.calls[0]).toMatchObject([
-      { data: [{ idReceta: 70, idMedicamento: 1, indicaciones: null }, { idMedicamento: 2 }] },
+      {
+        data: [
+          { idReceta: 70, medicamentoTexto: 'Amoxicilina 500 mg cápsula', indicaciones: null },
+          { medicamentoTexto: 'Paracetamol 500 mg tableta' },
+        ],
+      },
     ]);
   });
 
@@ -272,7 +297,7 @@ describe('Caja blanca · registrarAtencion — transacción (D10–D21)', () => 
       datos({ receta: { medicamentos: [], recomendaciones: 'Reposo' } }),
       1,
     );
-    expect(mock.medicamento.findMany).not.toHaveBeenCalled(); // D7 falsa: sin medicamentos no se consulta
+    expect(mock.medicamento.findMany).not.toHaveBeenCalled(); // D7 falsa: sin medicamentos no se consulta el catálogo
     expect(tx.recetaMedica.create.mock.calls[0]).toMatchObject([
       { data: { advertencias: null, recomendaciones: 'Reposo' } },
     ]);

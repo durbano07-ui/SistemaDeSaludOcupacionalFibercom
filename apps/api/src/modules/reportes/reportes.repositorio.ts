@@ -120,6 +120,7 @@ export class ReportesRepositorio {
       select: {
         dosis: true,
         frecuencia: true,
+        medicamentoTexto: true,
         recetaMedica: { select: { idAtencion: true } },
         medicamento: { select: { nombre: true, concentracion: true } },
       },
@@ -148,30 +149,6 @@ export class ReportesRepositorio {
         casos: n(r.casos),
       })),
     };
-  }
-
-  /**
-   * Veces que se recetó cada medicamento en las atenciones (primeras y subsecuentes) de cada
-   * CIE-10 principal del período, de más a menos recetado.
-   */
-  async medicamentosPorCie10(f: FiltroSql, codigos: string[]) {
-    if (codigos.length === 0) return [];
-    const filas = await this.prisma.$queryRaw<Record<string, unknown>[]>`
-      SELECT a.id_cie10 AS codigo, m.nombre, m.concentracion, COUNT(*) AS veces
-      FROM atencion a
-      JOIN usuario u ON u.id_usuario = a.id_usuario
-      JOIN receta_medica r ON r.id_atencion = a.id_atencion
-      JOIN receta_detalle d ON d.id_receta = r.id_receta
-      JOIN medicamento m ON m.id_medicamento = d.id_medicamento
-      WHERE ${donde(f)} AND a.id_cie10 IN (${Prisma.join(codigos)})
-      GROUP BY a.id_cie10, m.id_medicamento, m.nombre, m.concentracion
-      ORDER BY a.id_cie10, veces DESC, m.nombre, m.concentracion`;
-    return filas.map((r) => ({
-      codigo: String(r.codigo),
-      nombre: String(r.nombre),
-      concentracion: String(r.concentracion),
-      veces: n(r.veces),
-    }));
   }
 
   /** Atenciones por base o por cargo del paciente. */

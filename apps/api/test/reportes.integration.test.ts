@@ -58,7 +58,7 @@ describe('Reportes (integración)', () => {
   beforeAll(async () => {
     app = await crearApp();
     prisma = app.get(PrismaService);
-    const meds = await catalogos(prisma);
+    await catalogos(prisma);
     idMedico = await usuarioSistema(
       prisma,
       'prueba_clin_medico',
@@ -90,11 +90,14 @@ describe('Reportes (integración)', () => {
     const p2 = await paciente(baseA, cargoY);
     const p3 = await paciente(baseB, cargoX);
 
-    const receta = (...ids: number[]) => ({
-      medicamentos: ids.map((idMedicamento) => ({
-        idMedicamento,
+    // El médico escribe el medicamento (bd/06); el texto incluye la concentración
+    const PARACETAMOL = 'Paracetamol 500 mg';
+    const AMOXICILINA = 'Amoxicilina 500 mg';
+    const receta = (...medicamentos: string[]) => ({
+      medicamentos: medicamentos.map((medicamento) => ({
+        medicamento,
         cantidad: 10,
-        dosis: idMedicamento === meds.paracetamol ? '1 tableta' : '1 cápsula',
+        dosis: medicamento === PARACETAMOL ? '1 tableta' : '1 cápsula',
         frecuencia: 'cada 8 horas',
         duracion: '5 días',
       })),
@@ -119,19 +122,19 @@ describe('Reportes (integración)', () => {
     await registrar({
       idPaciente: p1,
       fecha: '2025-01-15T10:00',
-      receta: receta(meds.paracetamol),
+      receta: receta(PARACETAMOL),
     });
     await registrar({
       idPaciente: p1,
       fecha: '2025-02-10T10:00',
       tipoAtencion: 'subsecuente',
-      receta: receta(meds.paracetamol, meds.amoxicilina),
+      receta: receta(PARACETAMOL, AMOXICILINA),
     });
     await registrar({
       idPaciente: p2,
       fecha: '2025-02-20T09:00',
       idCie10: 'J06.9',
-      receta: receta(meds.amoxicilina),
+      receta: receta(AMOXICILINA),
     });
     await registrar({
       idPaciente: p2,
@@ -268,16 +271,16 @@ describe('Reportes (integración)', () => {
     expect(fila(t4[0]!, 'enfermedad_comun')).toMatchObject({ porcentaje: 0, cumple: 'si' });
   });
 
-  it('morbilidad: solo atenciones primeras, ranking y los 2 medicamentos más recetados', async () => {
+  it('morbilidad: solo atenciones primeras y ranking', async () => {
     const r = morbilidadSchema.parse(
       (await obtener(`/reportes/morbilidad?anio=2025&base=${baseA}`).expect(200)).body,
     );
     // 5 atenciones, pero solo 4 primeras (la subsecuente de M54.5 no suma un caso)
     expect(r.totalPrimeras).toBe(4);
-    expect(r.filas.map((f) => [f.codigo, f.casos, f.porcentaje, f.tratamiento])).toEqual([
-      ['J06.9', 2, 50, 'Amoxicilina 500 mg'],
-      ['M54.5', 1, 25, 'Paracetamol 500 mg, Amoxicilina 500 mg'],
-      ['S61.0', 1, 25, 'Sin receta'],
+    expect(r.filas.map((f) => [f.codigo, f.casos, f.porcentaje])).toEqual([
+      ['J06.9', 2, 50],
+      ['M54.5', 1, 25],
+      ['S61.0', 1, 25],
     ]);
 
     const t1 = morbilidadSchema.parse(

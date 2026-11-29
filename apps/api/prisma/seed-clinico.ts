@@ -688,11 +688,7 @@ export async function sembrarDatosClinicos(prisma: PrismaClient, idMedico: numbe
       .filter(
         ({ med }) =>
           coincidenciasAlergia(alergiasDe.get(plan.idPaciente) ?? null, [
-            {
-              idMedicamento: med.idMedicamento,
-              nombre: med.nombre,
-              grupoFarmacologico: med.grupoFarmacologico,
-            },
+            { nombre: med.nombre, grupoFarmacologico: med.grupoFarmacologico },
           ]).length === 0,
       );
     const conReceta = azar.probabilidad(0.7);
@@ -723,7 +719,8 @@ export async function sembrarDatosClinicos(prisma: PrismaClient, idMedico: numbe
         conReceta && (detalles.length || e.recomendaciones)
           ? {
               medicamentos: detalles.map(({ med, cantidad, dosis, frecuencia, duracion }) => ({
-                idMedicamento: med.idMedicamento,
+                // Como lo escribiría el médico: "Ibuprofeno 400 mg tableta"
+                medicamento: `${med.nombre} ${med.concentracion} ${med.presentacion.nombre.toLowerCase()}`,
                 cantidad,
                 dosis,
                 frecuencia,

@@ -106,9 +106,15 @@ export class ConsultasAtencionesService {
         cie10: true,
         diagnosticosAdicionales: { orderBy: { orden: 'asc' }, include: { cie10: true } },
         usuario: {
-          include: { cargo: { include: { departamento: true } }, base: true },
+          include: {
+            cargo: { include: { departamento: true } },
+            base: true,
+            historiaClinica: { select: { numeroHistoria: true, alergias: true } },
+          },
         },
-        usuarioRegistra: { select: { nombres: true, apellidos: true, codigoMedico: true } },
+        usuarioRegistra: {
+          select: { nombres: true, apellidos: true, cedula: true, codigoMedico: true },
+        },
         evolucionMedica: true,
         recetaMedica: {
           include: {
@@ -146,10 +152,13 @@ export class ConsultasAtencionesService {
         cedula: p.cedula,
         // Edad a la fecha de la atención (es la que va en la receta o el certificado)
         edad: calcularEdad(deFechaSql(p.fechaNacimiento), fechaLocal(a.fecha)),
+        fechaNacimiento: deFechaSql(p.fechaNacimiento),
         sexo: p.sexo,
         cargo: p.cargo.nombre,
         departamento: p.cargo.departamento.nombre,
         base: p.base.nombre,
+        alergias: p.historiaClinica?.alergias?.trim() || null,
+        numeroHistoria: p.historiaClinica?.numeroHistoria ?? null,
       },
       medico: a.usuarioRegistra,
       evolucion: {
@@ -171,9 +180,13 @@ export class ConsultasAtencionesService {
             recomendaciones: a.recetaMedica.recomendaciones,
             signosAlarma: a.recetaMedica.signosAlarma,
             medicamentos: a.recetaMedica.detalles.map((d) => ({
-              nombre: d.medicamento.nombre,
-              presentacion: d.medicamento.presentacion.nombre,
-              concentracion: d.medicamento.concentracion,
+              // Recetas nuevas: texto libre. Anteriores (bd/06): nombre, presentación y concentración
+              // del catálogo, por separado.
+              nombre: d.medicamentoTexto ?? d.medicamento?.nombre ?? '',
+              presentacion: d.medicamentoTexto
+                ? null
+                : (d.medicamento?.presentacion.nombre ?? null),
+              concentracion: d.medicamentoTexto ? null : (d.medicamento?.concentracion ?? null),
               cantidad: d.cantidad,
               dosis: d.dosis,
               frecuencia: d.frecuencia,

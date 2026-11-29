@@ -130,7 +130,7 @@ export const CIE10_PRUEBA = [
   { idCie10: 'S61.0', descripcion: 'Herida de dedo(s) de la mano, sin daño de la(s) uña(s)' },
 ];
 
-/** CIE-10 y medicamentos que usan las pruebas. Devuelve los ids de los medicamentos. */
+/** CIE-10 y medicamentos del catálogo que usan las pruebas. Devuelve los ids de los medicamentos. */
 export async function catalogos(prisma: PrismaService) {
   for (const c of CIE10_PRUEBA) {
     await prisma.cie10.upsert({ where: { idCie10: c.idCie10 }, update: {}, create: c });

@@ -11,6 +11,7 @@ import {
   type CoincidenciaAlergia,
   coincidenciasAlergia,
   fechaLocal,
+  medicamentoDelCatalogo,
   type NuevaAtencion,
   type TipoAtencion,
 } from '@smo/shared';
@@ -105,20 +106,24 @@ export async function registrarAtencion(
     );
   }
 
-  const idsMedicamentos = datos.receta?.medicamentos.map((m) => m.idMedicamento) ?? [];
-  const medicamentos = idsMedicamentos.length
-    ? await prisma.medicamento.findMany({
-        where: { idMedicamento: { in: idsMedicamentos }, estado: 'activo' },
-        select: { idMedicamento: true, nombre: true, grupoFarmacologico: true },
-      })
-    : [];
-  if (medicamentos.length !== new Set(idsMedicamentos).size) {
-    throw new BadRequestException('Algún medicamento de la receta no existe o está inactivo');
-  }
-
-  // RN-06: alerta de alergia. No bloquea, pero el médico debe confirmar.
+  // RN-06: alerta de alergia. No bloquea, pero el médico debe confirmar. El medicamento se escribe
+  // libremente; el catálogo solo sirve para conocer el grupo farmacológico de lo escrito.
   const alergias = paciente.historiaClinica?.alergias?.trim() || null;
-  const coincidencias = coincidenciasAlergia(alergias, medicamentos);
+  const recetados = datos.receta?.medicamentos ?? [];
+  const catalogo =
+    alergias && recetados.length
+      ? await prisma.medicamento.findMany({
+          where: { estado: 'activo' },
+          select: { nombre: true, grupoFarmacologico: true },
+        })
+      : [];
+  const coincidencias = coincidenciasAlergia(
+    alergias,
+    recetados.map((m) => ({
+      nombre: m.medicamento,
+      grupoFarmacologico: medicamentoDelCatalogo(m.medicamento, catalogo)?.grupoFarmacologico,
+    })),
+  );
   if (coincidencias.length > 0 && !datos.receta?.recetarDeTodosModos) {
     throw new UnprocessableEntityException({
       message: `El paciente tiene alergias registradas (${alergias}) que coinciden con: ${coincidencias
@@ -244,7 +249,7 @@ export async function registrarAtencion(
               await tx.recetaDetalle.createMany({
                 data: datos.receta.medicamentos.map((m) => ({
                   idReceta: receta.idReceta,
-                  idMedicamento: m.idMedicamento,
+                  medicamentoTexto: m.medicamento,
                   cantidad: m.cantidad,
                   dosis: m.dosis,
                   frecuencia: m.frecuencia,

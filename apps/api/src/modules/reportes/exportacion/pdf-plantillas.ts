@@ -165,23 +165,13 @@ export function htmlMorbilidad(datos: Morbilidad, e: Encabezado): string {
             f,
             i,
           ) => `<tr><td class="n">${i + 1}</td><td>${h(f.codigo)}</td><td>${h(f.descripcion)}</td>
-<td class="n">${f.casos}</td><td class="n">${textoPorcentaje(f.porcentaje)}</td><td>${h(f.tratamiento)}</td></tr>`,
+<td class="n">${f.casos}</td><td class="n">${textoPorcentaje(f.porcentaje)}</td></tr>`,
         )
         .join('')
-    : '<tr><td colspan="6" class="vacio">Sin atenciones en el período</td></tr>';
-  const total = `<tr class="total"><td></td><td></td><td>TOTAL ATENCIONES PRIMERAS</td><td class="n">${datos.totalPrimeras}</td><td></td><td></td></tr>`;
+    : '<tr><td colspan="5" class="vacio">Sin atenciones en el período</td></tr>';
+  const total = `<tr class="total"><td></td><td></td><td>TOTAL ATENCIONES PRIMERAS</td><td class="n">${datos.totalPrimeras}</td><td></td></tr>`;
   return documento(
     e,
-    tabla(
-      [
-        'N°',
-        'Código CIE-10',
-        'Descripción',
-        'Total casos',
-        '% del total',
-        'Tratamiento/medicamento más frecuente',
-      ],
-      filas + total,
-    ),
+    tabla(['N°', 'Código CIE-10', 'Descripción', 'Total casos', '% del total'], filas + total),
   );
 }

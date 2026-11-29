@@ -37,7 +37,7 @@ export class AtencionesService {
         fecha: datos.fecha,
         idCaso: guardada.idCaso,
         idCasoCerrado,
-        medicamentos: datos.receta?.medicamentos.map((m) => m.idMedicamento) ?? [],
+        medicamentos: datos.receta?.medicamentos.map((m) => m.medicamento) ?? [],
         certificado: datos.certificado ?? null,
         advertencias: guardada.advertencias,
       },

@@ -252,15 +252,8 @@ export async function excelInformeTrimestral(
 export async function excelMorbilidad(datos: Morbilidad, e: Encabezado): Promise<Buffer> {
   const libro = nuevoLibro();
   const hoja = libro.addWorksheet('Morbilidad CIE-10');
-  cabecera(hoja, e, 6);
-  filaEncabezados(hoja, [
-    'N°',
-    'Código CIE-10',
-    'Descripción',
-    'Total casos',
-    '% del total',
-    'Tratamiento/medicamento más frecuente',
-  ]);
+  cabecera(hoja, e, 5);
+  filaEncabezados(hoja, ['N°', 'Código CIE-10', 'Descripción', 'Total casos', '% del total']);
   datos.filas.forEach((f, i) => {
     const fila = filaDatos(hoja, [
       i + 1,
@@ -268,14 +261,12 @@ export async function excelMorbilidad(datos: Morbilidad, e: Encabezado): Promise
       f.descripcion,
       f.casos,
       f.porcentaje === null ? '—' : f.porcentaje / 100,
-      f.tratamiento,
     ]);
     if (f.porcentaje !== null) fila.getCell(5).numFmt = FORMATO_PORCENTAJE;
   });
-  if (datos.filas.length === 0)
-    filaDatos(hoja, ['', '', 'Sin atenciones en el período', '', '', '']);
-  filaDatos(hoja, ['', '', 'TOTAL ATENCIONES PRIMERAS', datos.totalPrimeras, '', ''], true);
-  anchos(hoja, [6, 14, 48, 12, 12, 44]);
+  if (datos.filas.length === 0) filaDatos(hoja, ['', '', 'Sin atenciones en el período', '', '']);
+  filaDatos(hoja, ['', '', 'TOTAL ATENCIONES PRIMERAS', datos.totalPrimeras, ''], true);
+  anchos(hoja, [6, 14, 60, 12, 12]);
   pie(hoja, e);
   return aBuffer(libro);
 }
