@@ -31,4 +31,5 @@ Element.prototype.scrollIntoView ??= vi.fn();
 
 afterEach(() => {
   cleanup();
+  localStorage.clear(); // borradores de "Nueva atención"
 });

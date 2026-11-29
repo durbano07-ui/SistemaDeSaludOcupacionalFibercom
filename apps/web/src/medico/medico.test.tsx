@@ -1,5 +1,5 @@
 import type { AtencionListada, ResumenPaciente } from '@smo/shared';
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -62,7 +62,7 @@ function abrirPaciente(paciente: ResumenPaciente, respuestas = {}) {
         Response.json([{ codigo: 'S61.0', descripcion: 'Herida de dedo(s) de la mano' }]),
       '/api/v1/cie10?q=M54': () =>
         Response.json([{ codigo: 'M54.5', descripcion: 'Lumbago no especificado' }]),
-      '/api/v1/medicamentos?q=amox': () =>
+      '/api/v1/medicamentos?q=amoxicilina': () =>
         Response.json([
           {
             id: 1,
@@ -77,11 +77,20 @@ function abrirPaciente(paciente: ResumenPaciente, respuestas = {}) {
   });
 }
 
-async function abrirNuevaAtencion() {
+async function abrirNuevaAtencion(boton = 'Nueva atención') {
   const usuario = userEvent.setup();
-  await usuario.click(await screen.findByRole('button', { name: 'Nueva atención' }));
+  await usuario.click(await screen.findByRole('button', { name: boton }));
   const modal = await screen.findByRole('dialog', { name: 'Nueva atención' });
   return { usuario, modal };
+}
+
+/** Abre una etapa del formulario "Nueva atención" con su pestaña. */
+async function irAEtapa(
+  usuario: ReturnType<typeof userEvent.setup>,
+  modal: HTMLElement,
+  nombre: 'Consulta' | 'Examen físico' | 'Diagnóstico' | 'Receta' | 'Certificado y cita',
+) {
+  await usuario.click(within(modal).getByRole('tab', { name: new RegExp(nombre) }));
 }
 
 async function elegirEnCombo(
@@ -226,9 +235,11 @@ describe('Modal Nueva atención', () => {
       ),
     ).toBeInTheDocument();
 
+    await irAEtapa(usuario, modal, 'Diagnóstico');
     await elegirEnCombo(usuario, 'Diagnóstico principal (CIE-10)', 'M54', /M54\.5/);
     await usuario.click(within(modal).getByRole('button', { name: 'Cambiar a Subsecuente' }));
 
+    await irAEtapa(usuario, modal, 'Consulta');
     expect(within(modal).getByRole('radio', { name: 'Subsecuente' })).toBeChecked();
     expect(within(modal).getByText(/Se sumará al caso abierto M54\.5/)).toBeInTheDocument();
   });
@@ -238,20 +249,29 @@ describe('Modal Nueva atención', () => {
     const { usuario, modal } = await abrirNuevaAtencion();
     expect(within(modal).queryByText('¿Ocurrió en el trabajo?')).not.toBeInTheDocument();
 
+    await usuario.type(within(modal).getByLabelText('Motivo'), 'Corte en un dedo');
+    await usuario.type(within(modal).getByLabelText('Enfermedad actual'), 'Herida con herramienta');
+    await irAEtapa(usuario, modal, 'Diagnóstico');
     await elegirEnCombo(usuario, 'Diagnóstico principal (CIE-10)', 'S61', /S61\.0/);
 
     const pregunta = await within(modal).findByRole('group', { name: '¿Ocurrió en el trabajo?' });
     expect(within(pregunta).getByRole('radio', { name: 'Sí' })).toBeInTheDocument();
-    await usuario.type(within(modal).getByLabelText('Motivo'), 'Corte en un dedo');
-    await usuario.type(within(modal).getByLabelText('Enfermedad actual'), 'Herida con herramienta');
+    // Se guarda desde otra etapa: el formulario vuelve solo a la etapa con el error
+    await irAEtapa(usuario, modal, 'Certificado y cita');
     await usuario.click(screen.getByRole('button', { name: 'Guardar atención' }));
-    expect(await within(modal).findByText('Indica si ocurrió en el trabajo')).toBeInTheDocument();
+    expect(await within(modal).findByText('Indica si ocurrió en el trabajo')).toBeVisible();
+    expect(within(modal).getByRole('tab', { name: /Diagnóstico/ })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    expect(within(modal).getByRole('tab', { name: /Diagnóstico\s*\(con errores\)/ })).toBeVisible();
   });
 
   it('permite agregar diagnósticos adicionales; uno S o T hace aparecer la pregunta', async () => {
     abrirPaciente(resumen());
     const { usuario, modal } = await abrirNuevaAtencion();
 
+    await irAEtapa(usuario, modal, 'Diagnóstico');
     await elegirEnCombo(usuario, 'Diagnóstico principal (CIE-10)', 'M54', /M54\.5/);
     expect(within(modal).queryByText('¿Ocurrió en el trabajo?')).not.toBeInTheDocument();
 
@@ -272,6 +292,7 @@ describe('Modal Nueva atención', () => {
   it('no deja agregar más de 5 diagnósticos adicionales', async () => {
     abrirPaciente(resumen());
     const { usuario, modal } = await abrirNuevaAtencion();
+    await irAEtapa(usuario, modal, 'Diagnóstico');
     const agregar = within(modal).getByRole('button', { name: 'Agregar diagnóstico' });
 
     for (let i = 0; i < 5; i++) await usuario.click(agregar);
@@ -284,17 +305,89 @@ describe('Modal Nueva atención', () => {
     abrirPaciente(resumen({ alergias: 'Penicilína' }));
     const { usuario, modal } = await abrirNuevaAtencion();
 
+    await irAEtapa(usuario, modal, 'Receta');
     await usuario.click(within(modal).getByRole('button', { name: 'Agregar medicamento' }));
-    await elegirEnCombo(usuario, 'Medicamento', 'amox', /Amoxicilina/);
+    // Se escribe libremente; el catálogo solo aporta el grupo farmacológico (Penicilinas)
+    await usuario.type(within(modal).getByLabelText('Medicamento'), 'amoxicilina 500 mg cápsula');
 
     const alerta = await within(modal).findByText('Alerta de alergia');
     const notificacion = alerta.closest('.cds--inline-notification')!;
     expect(notificacion).toHaveClass('cds--inline-notification--error');
-    expect(notificacion).toHaveTextContent('Coincide con: Amoxicilina (grupo farmacológico)');
+    expect(notificacion).toHaveTextContent(
+      'Coincide con: amoxicilina 500 mg cápsula (grupo farmacológico)',
+    );
     expect(notificacion.querySelector('svg')).not.toBeNull();
     expect(
       within(modal).getByRole('checkbox', { name: 'Recetar de todos modos' }),
     ).not.toBeChecked();
+  });
+
+  it('un medicamento nuevo viene con 1 tableta, cada 8 horas y 3 días, y se puede cambiar', async () => {
+    abrirPaciente(resumen());
+    const { usuario, modal } = await abrirNuevaAtencion();
+
+    await irAEtapa(usuario, modal, 'Receta');
+    await usuario.click(within(modal).getByRole('button', { name: 'Agregar medicamento' }));
+
+    expect(within(modal).getByLabelText('Dosis')).toHaveValue('1 tableta');
+    const frecuencia = within(modal).getByRole('combobox', { name: 'Frecuencia' });
+    const duracion = within(modal).getByRole('combobox', { name: 'Duración' });
+    expect(frecuencia).toHaveValue('cada 8 horas');
+    expect(duracion).toHaveValue('3 días');
+    expect(
+      within(frecuencia)
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual(['cada 8 horas', 'cada 12 horas', 'cada 24 horas', 'cada 48 horas']);
+
+    await usuario.selectOptions(duracion, '7 días');
+    expect(duracion).toHaveValue('7 días');
+  });
+
+  it('el tratamiento se llena con la receta y las recomendaciones, y se puede corregir', async () => {
+    abrirPaciente(resumen());
+    const { usuario, modal } = await abrirNuevaAtencion();
+    await irAEtapa(usuario, modal, 'Receta');
+    const tratamiento = within(modal).getByLabelText('Tratamiento');
+
+    await usuario.click(within(modal).getByRole('button', { name: 'Agregar medicamento' }));
+    await usuario.type(within(modal).getByLabelText('Medicamento'), 'Ibuprofeno 400 mg');
+    await usuario.type(within(modal).getByLabelText('Cantidad'), '9');
+    await usuario.type(within(modal).getByLabelText('Recomendaciones'), 'Reposo relativo');
+
+    expect(tratamiento).toHaveValue(
+      'Ibuprofeno 400 mg: 1 tableta cada 8 horas durante 3 días (9).\nRecomendaciones: Reposo relativo',
+    );
+
+    await usuario.type(tratamiento, ' Control en 3 días.');
+    await usuario.clear(within(modal).getByLabelText('Recomendaciones'));
+    expect(tratamiento).toHaveValue(
+      'Ibuprofeno 400 mg: 1 tableta cada 8 horas durante 3 días (9).\nRecomendaciones: Reposo relativo Control en 3 días.',
+    );
+    expect(within(modal).getByText(/Editado a mano/)).toBeInTheDocument();
+  });
+
+  it('examen físico: se marcan varias partes en la silueta y cada una pide su novedad', async () => {
+    abrirPaciente(resumen());
+    const { usuario, modal } = await abrirNuevaAtencion();
+
+    await irAEtapa(usuario, modal, 'Examen físico');
+    const rodilla = within(modal).getByRole('checkbox', {
+      name: 'Rodilla derecha (vista frontal)',
+    });
+    await usuario.click(rodilla);
+    await usuario.click(within(modal).getByRole('checkbox', { name: 'Cabeza (vista frontal)' }));
+
+    expect(rodilla).toHaveAttribute('aria-checked', 'true');
+    // La misma parte queda marcada en la otra vista
+    expect(
+      within(modal).getByRole('checkbox', { name: 'Rodilla derecha (vista posterior)' }),
+    ).toHaveAttribute('aria-checked', 'true');
+    await usuario.type(within(modal).getByLabelText('Rodilla derecha'), 'Edema leve');
+    expect(within(modal).getByLabelText('Cabeza')).toHaveValue('');
+
+    await usuario.click(within(modal).getByRole('button', { name: 'Quitar Cabeza' }));
+    expect(within(modal).queryByLabelText('Cabeza')).not.toBeInTheDocument();
   });
 
   it('valores de signos vitales fuera de lo normal muestran una alerta (sin bloquear)', async () => {
@@ -311,6 +404,7 @@ describe('Modal Nueva atención', () => {
     abrirPaciente(resumen());
     const { usuario, modal } = await abrirNuevaAtencion();
 
+    await irAEtapa(usuario, modal, 'Certificado y cita');
     await usuario.click(
       within(modal).getByRole('checkbox', { name: 'Emitir certificado de reposo' }),
     );
@@ -322,6 +416,114 @@ describe('Modal Nueva atención', () => {
     await usuario.type(inicio, '2026-11-26');
 
     expect(within(modal).getByText('28/11/2026')).toBeInTheDocument();
+  });
+
+  it('borrador: lo escrito se recupera al reabrir (cerrar con X lo conserva)', async () => {
+    abrirPaciente(resumen());
+    const { usuario, modal } = await abrirNuevaAtencion();
+
+    await usuario.type(within(modal).getByLabelText('Motivo'), 'Dolor lumbar');
+    await irAEtapa(usuario, modal, 'Examen físico');
+    await usuario.click(
+      within(modal).getByRole('checkbox', { name: 'Rodilla derecha (vista frontal)' }),
+    );
+    await usuario.type(within(modal).getByLabelText('Rodilla derecha'), 'Edema');
+    await waitFor(() => expect(localStorage.length).toBe(1), { timeout: 2000 });
+
+    // Se cierra con la X y "Cerrar y continuar después": el botón ofrece continuar
+    await usuario.click(within(modal).getByRole('button', { name: 'Cerrar' }));
+    await usuario.click(within(modal).getByRole('button', { name: 'Cerrar y continuar después' }));
+    await usuario.click(await screen.findByRole('button', { name: 'Continuar atención' }));
+    const otra = await screen.findByRole('dialog', { name: 'Nueva atención' });
+
+    expect(within(otra).getByText('Se recuperó lo que escribiste')).toBeInTheDocument();
+    // Vuelve a la etapa donde estaba, con lo escrito
+    expect(within(otra).getByLabelText('Rodilla derecha')).toHaveValue('Edema');
+    await irAEtapa(usuario, otra, 'Consulta');
+    expect(within(otra).getByLabelText('Motivo')).toHaveValue('Dolor lumbar');
+  });
+
+  it('borrador: "Cancelar" lo descarta y "Empezar de nuevo" limpia el formulario', async () => {
+    abrirPaciente(resumen());
+    let { usuario, modal } = await abrirNuevaAtencion();
+    await usuario.type(within(modal).getByLabelText('Motivo'), 'Dolor lumbar');
+    await waitFor(() => expect(localStorage.length).toBe(1), { timeout: 2000 });
+
+    await usuario.click(within(modal).getByRole('button', { name: 'Cerrar' }));
+    await usuario.click(within(modal).getByRole('button', { name: 'Cerrar y continuar después' }));
+    ({ usuario, modal } = await abrirNuevaAtencion('Continuar atención'));
+    await usuario.click(within(modal).getByRole('button', { name: 'Empezar de nuevo' }));
+    expect(within(modal).getByLabelText('Motivo')).toHaveValue('');
+    expect(within(modal).queryByText('Se recuperó lo que escribiste')).not.toBeInTheDocument();
+    // Empezar de nuevo no deja un borrador vacío
+    await new Promise((r) => setTimeout(r, 700));
+    expect(localStorage.length).toBe(0);
+
+    await usuario.type(within(modal).getByLabelText('Motivo'), 'Otra cosa');
+    await waitFor(() => expect(localStorage.length).toBe(1), { timeout: 2000 });
+    await usuario.click(within(modal).getByRole('button', { name: 'Cancelar' }));
+    await usuario.click(within(modal).getByRole('button', { name: 'Descartar' }));
+    expect(localStorage.length).toBe(0);
+    expect(await screen.findByRole('button', { name: 'Nueva atención' })).toBeInTheDocument();
+  });
+
+  it('cerrar sin haber escrito nada no pregunta (aunque cambie de etapa)', async () => {
+    abrirPaciente(resumen());
+    const { usuario, modal } = await abrirNuevaAtencion();
+    await irAEtapa(usuario, modal, 'Receta');
+
+    await usuario.click(within(modal).getByRole('button', { name: 'Cerrar' }));
+
+    expect(screen.queryByRole('dialog', { name: 'Nueva atención' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+  });
+
+  it('con algo escrito, X y Cancelar piden confirmación; "Seguir editando" y Escape vuelven', async () => {
+    abrirPaciente(resumen());
+    const { usuario, modal } = await abrirNuevaAtencion();
+    await usuario.type(within(modal).getByLabelText('Motivo'), 'Dolor');
+
+    await usuario.click(within(modal).getByRole('button', { name: 'Cerrar' }));
+    const cerrar = screen.getByRole('alertdialog', { name: '¿Cerrar la atención sin guardarla?' });
+    expect(within(cerrar).getByRole('button', { name: 'Seguir editando' })).toHaveFocus();
+    expect(within(cerrar).getByRole('button', { name: 'Descartar' })).toBeInTheDocument();
+    await usuario.click(within(cerrar).getByRole('button', { name: 'Seguir editando' }));
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(within(modal).getByLabelText('Motivo')).toHaveValue('Dolor');
+
+    await usuario.click(within(modal).getByRole('button', { name: 'Cancelar' }));
+    const cancelar = screen.getByRole('alertdialog', { name: '¿Descartar esta atención?' });
+    // Cancelar no ofrece "continuar después"
+    expect(
+      within(cancelar).queryByRole('button', { name: 'Cerrar y continuar después' }),
+    ).not.toBeInTheDocument();
+    await usuario.keyboard('{Escape}');
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Nueva atención' })).toBeInTheDocument();
+  });
+
+  it('etapas: solo se ve la actual, "Siguiente" avanza y los atajos de teclado navegan', async () => {
+    abrirPaciente(resumen());
+    const { usuario, modal } = await abrirNuevaAtencion();
+
+    expect(within(modal).getByLabelText('Motivo')).toBeVisible();
+    expect(within(modal).getByLabelText('Recomendaciones')).not.toBeVisible();
+
+    await usuario.click(within(modal).getByRole('button', { name: 'Siguiente' }));
+    expect(within(modal).getByRole('tab', { name: /Examen físico/ })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    expect(within(modal).getByLabelText('Motivo')).not.toBeVisible();
+
+    await usuario.keyboard('{Alt>}4{/Alt}');
+    expect(within(modal).getByLabelText('Recomendaciones')).toBeVisible();
+
+    // Alt+M agrega un medicamento (y abre la receta desde cualquier etapa)
+    await usuario.keyboard('{Alt>}1{/Alt}');
+    await usuario.keyboard('{Alt>}m{/Alt}');
+    expect(within(modal).getByLabelText('Medicamento')).toBeVisible();
+    expect(within(modal).getByRole('button', { name: 'Anterior' })).toBeEnabled();
   });
 });
 

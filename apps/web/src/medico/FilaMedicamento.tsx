@@ -1,53 +1,61 @@
 import { TrashCan } from '@carbon/icons-react';
-import { Button, ComboBox, TextInput } from '@carbon/react';
-import type { Medicamento, NuevaAtencionEntrada } from '@smo/shared';
-import { useState } from 'react';
+import { Button, Select, SelectItem, TextInput } from '@carbon/react';
+import {
+  DURACIONES_RECETA,
+  FRECUENCIAS_RECETA,
+  medicamentoDelCatalogo,
+  type NuevaAtencionEntrada,
+} from '@smo/shared';
+import { useEffect } from 'react';
 import type { FieldErrors, UseFormRegister } from 'react-hook-form';
 
 import { useBuscarMedicamentos, useRetardado } from '../lib/consultas-medico';
 
-const textoMedicamento = (m: Medicamento | null | undefined) =>
-  m ? `${m.nombre} ${m.concentracion} · ${m.presentacion}` : '';
-
 interface FilaMedicamentoProps {
   indice: number;
-  elegido: Medicamento | undefined;
+  /** Lo escrito en "Medicamento". */
+  texto: string;
   register: UseFormRegister<NuevaAtencionEntrada>;
   errores: FieldErrors<NuevaAtencionEntrada>;
-  onElegir: (medicamento: Medicamento | null) => void;
+  /** Grupo farmacológico del catálogo reconocido en lo escrito (RN-06), o null. */
+  onGrupo: (grupo: string | null) => void;
   onQuitar: () => void;
 }
 
-/** Una fila de la receta: medicamento (buscador), cantidad, dosis, frecuencia, duración, indicaciones. */
+/**
+ * Una fila de la receta: medicamento (texto libre), cantidad, dosis, frecuencia, duración e
+ * indicaciones. Lo escrito se compara con el catálogo solo para la alerta de alergias.
+ */
 export function FilaMedicamento({
   indice,
-  elegido,
+  texto,
   register,
   errores,
-  onElegir,
+  onGrupo,
   onQuitar,
 }: FilaMedicamentoProps) {
-  const [texto, setTexto] = useState('');
-  const busqueda = useBuscarMedicamentos(useRetardado(texto, 300));
+  const primeraPalabra = texto.trim().split(/\s+/)[0] ?? '';
+  const busqueda = useBuscarMedicamentos(useRetardado(primeraPalabra, 300));
+  const grupo = medicamentoDelCatalogo(texto, busqueda.data ?? [])?.grupoFarmacologico ?? null;
+  useEffect(() => onGrupo(grupo), [grupo, onGrupo]);
+
   const error = errores.receta?.medicamentos?.[indice];
-  const campo = (nombre: 'cantidad' | 'dosis' | 'frecuencia' | 'duracion' | 'indicaciones') =>
-    `receta.medicamentos.${indice}.${nombre}` as const;
-  const items = busqueda.data ?? (elegido ? [elegido] : []);
+  const campo = (
+    nombre: 'medicamento' | 'cantidad' | 'dosis' | 'frecuencia' | 'duracion' | 'indicaciones',
+  ) => `receta.medicamentos.${indice}.${nombre}` as const;
 
   return (
     <fieldset className="smo-fila-medicamento" aria-label={`Medicamento ${indice + 1}`}>
-      <ComboBox<Medicamento>
+      <TextInput
         id={`medicamento-${indice}`}
         className="smo-fila-medicamento__nombre"
-        titleText="Medicamento"
-        placeholder="Buscar por nombre o grupo"
-        items={items}
-        itemToString={textoMedicamento}
-        selectedItem={elegido ?? null}
-        onInputChange={(valor) => setTexto(valor ?? '')}
-        onChange={({ selectedItem }) => onElegir(selectedItem ?? null)}
-        invalid={Boolean(error?.idMedicamento)}
-        invalidText={error?.idMedicamento?.message}
+        labelText="Medicamento"
+        placeholder="Ibuprofeno 400 mg tableta"
+        maxLength={150}
+        autoComplete="off"
+        invalid={Boolean(error?.medicamento)}
+        invalidText={error?.medicamento?.message}
+        {...register(campo('medicamento'))}
       />
       <TextInput
         id={`cantidad-${indice}`}
@@ -65,22 +73,28 @@ export function FilaMedicamento({
         invalidText={error?.dosis?.message}
         {...register(campo('dosis'))}
       />
-      <TextInput
+      <Select
         id={`frecuencia-${indice}`}
         labelText="Frecuencia"
-        placeholder="cada 8 horas"
         invalid={Boolean(error?.frecuencia)}
         invalidText={error?.frecuencia?.message}
         {...register(campo('frecuencia'))}
-      />
-      <TextInput
+      >
+        {FRECUENCIAS_RECETA.map((f) => (
+          <SelectItem key={f} value={f} text={f} />
+        ))}
+      </Select>
+      <Select
         id={`duracion-${indice}`}
         labelText="Duración"
-        placeholder="5 días"
         invalid={Boolean(error?.duracion)}
         invalidText={error?.duracion?.message}
         {...register(campo('duracion'))}
-      />
+      >
+        {DURACIONES_RECETA.map((d) => (
+          <SelectItem key={d} value={d} text={d} />
+        ))}
+      </Select>
       <TextInput
         id={`indicaciones-${indice}`}
         className="smo-fila-medicamento__indicaciones"

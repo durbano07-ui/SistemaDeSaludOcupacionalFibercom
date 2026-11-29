@@ -3,7 +3,8 @@ import { Button, InlineLoading, InlineNotification, Select, SelectItem } from '@
 import type { ResumenPaciente } from '@smo/shared';
 import { useState } from 'react';
 
-import { usePermiso } from '../auth/useAuth';
+import { useAuth, usePermiso } from '../auth/useAuth';
+import { leerBorrador } from '../lib/borrador-atencion';
 import { useAtencionesMes } from '../lib/consultas-medico';
 import { nombreMes, ultimosMeses } from '../lib/fecha';
 import { ModalDocumento, type TipoDocumento } from './ModalDocumento';
@@ -20,6 +21,9 @@ export function PestanaAtenciones({ paciente, onNuevaAtencion }: PestanaAtencion
   const [mes, setMes] = useState(meses[0]!);
   const [documento, setDocumento] = useState<{ id: number; tipo: TipoDocumento } | null>(null);
   const puedeRegistrar = usePermiso('atenciones');
+  const idUsuario = useAuth().usuario?.id ?? 0;
+  // Hay una atención empezada y no guardada para este paciente
+  const hayBorrador = leerBorrador(idUsuario, paciente.id) !== null;
   const consulta = useAtencionesMes(paciente.id, mes);
 
   return (
@@ -38,7 +42,7 @@ export function PestanaAtenciones({ paciente, onNuevaAtencion }: PestanaAtencion
         </Select>
         {puedeRegistrar && (
           <Button renderIcon={Add} onClick={onNuevaAtencion}>
-            Nueva atención
+            {hayBorrador ? 'Continuar atención' : 'Nueva atención'}
           </Button>
         )}
       </div>

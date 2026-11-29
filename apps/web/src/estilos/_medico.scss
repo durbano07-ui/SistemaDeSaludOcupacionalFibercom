@@ -193,7 +193,16 @@
     }
   }
 
+  // Nueva atención: los atajos a la izquierda, los botones a la derecha
+  .smo-modal__pie--etapas.cds--modal-footer {
+    align-items: center;
+  }
+
   @media (max-width: 42rem) {
+    .smo-etapas__atajos {
+      display: none;
+    }
+
     .cds--modal-container {
       inline-size: 100%;
       max-inline-size: 100%;
@@ -266,101 +275,6 @@
   }
 }
 
-// --------------------------------------------------- receta / certificado
-.smo-documento {
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-  padding: 1.5rem;
-  background-color: #fff;
-  border: 1px solid var(--cds-border-subtle);
-  color: var(--smo-negro);
-
-  h3 {
-    font-size: 0.875rem;
-    font-weight: 600;
-  }
-
-  &__encabezado {
-    display: grid;
-    grid-template-columns: auto 1fr auto;
-    align-items: center;
-    gap: 1rem;
-    padding-block-end: 1rem;
-    border-block-end: 3px solid var(--smo-amarillo);
-
-    .smo-logo {
-      padding-inline: 0;
-    }
-  }
-
-  &__empresa,
-  &__titulo {
-    display: flex;
-    flex-direction: column;
-    font-size: 0.75rem;
-  }
-
-  &__titulo {
-    align-items: flex-end;
-
-    h2 {
-      font-size: 1.125rem;
-      font-weight: 600;
-    }
-  }
-
-  &__paciente {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
-    gap: 0.5rem 1rem;
-    font-size: 0.875rem;
-
-    dt {
-      color: var(--cds-text-secondary);
-      font-size: 0.75rem;
-    }
-  }
-
-  &__tabla {
-    inline-size: 100%;
-    border-collapse: collapse;
-    font-size: 0.875rem;
-
-    th,
-    td {
-      padding: 0.5rem;
-      border-block-end: 1px solid var(--cds-border-subtle);
-      text-align: start;
-      vertical-align: top;
-    }
-  }
-
-  &__texto {
-    line-height: 1.8;
-  }
-
-  &__firma {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 0.125rem;
-    margin-block-start: 3rem;
-    font-size: 0.875rem;
-  }
-
-  &__linea {
-    inline-size: 16rem;
-    margin-block-end: 0.5rem;
-    border-block-start: 1px solid var(--smo-negro);
-  }
-
-  &__sello {
-    color: var(--cds-text-secondary);
-    font-size: 0.75rem;
-  }
-}
-
 // Imprimir: solo el formato de la receta o del certificado. ModalDocumento monta una copia en
 // un portal directo bajo <body> (.smo-zona-impresion); al imprimir se oculta todo lo demás.
 .smo-zona-impresion {
@@ -380,9 +294,11 @@
   .smo-zona-impresion {
     display: block;
 
-    .smo-documento {
+    .smo-receta,
+    .smo-certificado {
       border: 0;
       padding: 0;
+      box-shadow: none;
     }
   }
 }
@@ -406,7 +322,211 @@
   font-size: 0.875rem;
 }
 
-// Varios diagnósticos ocupan toda la fila de datos del documento
-.smo-documento__diagnosticos {
-  grid-column: 1 / -1;
+// Examen físico: silueta con las partes del cuerpo y una novedad por cada parte marcada.
+.smo-silueta {
+  display: grid;
+  grid-template-columns: minmax(14rem, 18rem) 1fr;
+  gap: 1rem;
+  align-items: start;
+
+  &__figuras {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.5rem;
+  }
+
+  &__vista {
+    margin: 0;
+    text-align: center;
+
+    svg {
+      inline-size: 100%;
+      block-size: auto;
+      max-block-size: 20rem;
+    }
+
+    figcaption {
+      font-size: 0.75rem;
+      color: var(--cds-text-secondary);
+    }
+  }
+
+  &__parte {
+    fill: var(--cds-layer-accent);
+    stroke: var(--cds-border-strong);
+    stroke-width: 1;
+    cursor: pointer;
+    transition: fill 120ms;
+
+    &:hover {
+      fill: color-mix(in srgb, var(--smo-rojo) 25%, var(--cds-layer-accent));
+    }
+
+    &:focus-visible {
+      outline: none;
+      stroke: var(--cds-focus);
+      stroke-width: 3;
+    }
+
+    &--marcada,
+    &--marcada:hover {
+      fill: var(--smo-rojo);
+      stroke: var(--smo-rojo);
+    }
+  }
+
+  &__novedades {
+    display: grid;
+    gap: 0.75rem;
+  }
+
+  &__novedad {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: end;
+    gap: 0.25rem;
+  }
+
+  @media (max-width: 42rem) {
+    grid-template-columns: 1fr;
+  }
+}
+
+// Nueva atención por etapas: pestañas fijas arriba del contenido (no se van con el scroll)
+.smo-etapas {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+  display: flex;
+  gap: 0.25rem;
+  margin-block-end: 1.25rem;
+  padding-block: 0.5rem 0;
+  overflow-x: auto;
+  background-color: var(--cds-layer);
+  border-block-end: 1px solid var(--cds-border-subtle);
+
+  &__pestana {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex: 0 0 auto;
+    padding: 0.625rem 0.875rem;
+    border: 0;
+    border-block-end: 3px solid transparent;
+    background: none;
+    color: var(--cds-text-secondary);
+    font: inherit;
+    font-size: 0.875rem;
+    cursor: pointer;
+    white-space: nowrap;
+
+    &:hover {
+      color: var(--cds-text-primary);
+      background-color: var(--cds-layer-hover);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--cds-focus);
+      outline-offset: -2px;
+    }
+
+    &--activa {
+      color: var(--cds-text-primary);
+      font-weight: 600;
+      border-block-end-color: var(--smo-rojo);
+    }
+
+    &--error {
+      color: var(--smo-error);
+
+      .smo-etapas__numero {
+        background-color: var(--smo-error);
+        color: #fff;
+      }
+    }
+  }
+
+  &__numero {
+    display: inline-grid;
+    place-items: center;
+    inline-size: 1.375rem;
+    block-size: 1.375rem;
+    border-radius: 50%;
+    background-color: var(--cds-layer-accent);
+    font-size: 0.75rem;
+    font-weight: 600;
+  }
+
+  &__pestana--activa &__numero {
+    background-color: var(--smo-rojo);
+    color: #fff;
+  }
+
+  &__atajos {
+    margin-inline-end: auto;
+    font-size: 0.75rem;
+    color: var(--cds-text-secondary);
+
+    kbd {
+      padding: 0 0.25rem;
+      border: 1px solid var(--cds-border-subtle);
+      border-radius: 3px;
+      font-family: inherit;
+      font-size: 0.6875rem;
+      background-color: var(--cds-layer);
+    }
+  }
+}
+
+// Aviso de borrador recuperado, con "Empezar de nuevo" a la derecha
+.smo-borrador {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+
+  .cds--inline-notification {
+    flex: 1;
+    max-inline-size: none;
+  }
+}
+
+// Confirmación al cerrar "Nueva atención" (dentro del mismo modal, sobre su contenido)
+.smo-confirmacion {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background-color: rgb(22 22 22 / 50%);
+
+  &__caja {
+    inline-size: min(42rem, 100%);
+    padding: 1.5rem;
+    background-color: var(--cds-layer);
+    box-shadow: 0 4px 16px rgb(0 0 0 / 30%);
+
+    h3 {
+      margin-block-end: 0.5rem;
+      font-size: 1.25rem;
+      font-weight: 400;
+    }
+
+    p {
+      margin-block-end: 1.5rem;
+      color: var(--cds-text-secondary);
+    }
+  }
+
+  &__botones {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.5rem;
+
+    .cds--btn {
+      inline-size: auto;
+      max-inline-size: none;
+    }
+  }
 }

@@ -10,6 +10,7 @@ import {
   pedirSinRespuesta,
   renovarSesion,
 } from '../lib/api';
+import { borrarBorradores } from '../lib/borrador-atencion';
 import { ContextoAuth, type EstadoSesion, type ValorAuth } from './contexto';
 
 /**
@@ -54,6 +55,9 @@ export function ProveedorAuth() {
   }, []);
 
   const cerrarSesion = useCallback(async () => {
+    // Al salir a propósito no quedan datos clínicos en el navegador. (Si la sesión caduca sola,
+    // los borradores se conservan: es justo el caso en que no se debe perder lo escrito.)
+    borrarBorradores();
     try {
       await pedirSinRespuesta('/auth/logout', { method: 'POST' });
     } catch {
