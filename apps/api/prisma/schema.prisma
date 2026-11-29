@@ -233,16 +233,18 @@ model Presentacion {
 
 /// Medicamentos de la receta
 model RecetaDetalle {
-  idDetalle     Int          @id @default(autoincrement()) @map("id_detalle") @db.UnsignedInt
-  idReceta      Int          @map("id_receta") @db.UnsignedInt
-  idMedicamento Int          @map("id_medicamento") @db.UnsignedInt
-  cantidad      Int          @db.UnsignedSmallInt
-  dosis         String       @db.VarChar(50)
-  frecuencia    String       @db.VarChar(50)
-  duracion      String       @db.VarChar(50)
-  indicaciones  String?      @db.VarChar(255)
-  medicamento   Medicamento  @relation(fields: [idMedicamento], references: [idMedicamento], map: "fk_detalle_medicamento")
-  recetaMedica  RecetaMedica @relation(fields: [idReceta], references: [idReceta], map: "fk_detalle_receta")
+  idDetalle        Int          @id @default(autoincrement()) @map("id_detalle") @db.UnsignedInt
+  idReceta         Int          @map("id_receta") @db.UnsignedInt
+  idMedicamento    Int?         @map("id_medicamento") @db.UnsignedInt
+  /// Texto que escribe el médico. Las líneas anteriores a bd/06 solo tienen id_medicamento
+  medicamentoTexto String?      @map("medicamento") @db.VarChar(150)
+  cantidad         Int          @db.UnsignedSmallInt
+  dosis            String       @db.VarChar(50)
+  frecuencia       String       @db.VarChar(50)
+  duracion         String       @db.VarChar(50)
+  indicaciones     String?      @db.VarChar(255)
+  medicamento      Medicamento? @relation(fields: [idMedicamento], references: [idMedicamento], map: "fk_detalle_medicamento")
+  recetaMedica     RecetaMedica @relation(fields: [idReceta], references: [idReceta], map: "fk_detalle_receta")
 
   @@unique([idReceta, idMedicamento], map: "uk_receta_medicamento")
   @@index([idMedicamento], map: "ix_detalle_medicamento")
@@ -609,6 +611,8 @@ enum AtencionTipoEvento {
   enfermedad_profesional
   accidente_trabajo
   incidente_trabajo
+  grupo_prioritario
+  grupo_vulnerable
 
   @@map("atencion_tipo_evento")
 }
