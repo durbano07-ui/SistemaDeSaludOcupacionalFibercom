@@ -22,21 +22,14 @@ export function PestanaMorbilidad({ filtros }: { filtros: FiltrosAplicados }) {
         error={consulta.isError}
         vacio={!datos || datos.totalPrimeras === 0}
         onReintentar={() => void consulta.refetch()}
-        columnas={6}
+        columnas={5}
       >
         {datos && (
           <div className="smo-tabla-desplazable">
             <Table size="sm" aria-label="Ranking de morbilidad CIE-10">
               <TableHead>
                 <TableRow>
-                  {[
-                    'N°',
-                    'Código',
-                    'Descripción',
-                    'Total casos',
-                    '% del total',
-                    'Tratamiento/medicamento más frecuente',
-                  ].map((e) => (
+                  {['N°', 'Código', 'Descripción', 'Total casos', '% del total'].map((e) => (
                     <TableHeader key={e}>{e}</TableHeader>
                   ))}
                 </TableRow>
@@ -63,7 +56,6 @@ export function PestanaMorbilidad({ filtros }: { filtros: FiltrosAplicados }) {
                         </span>
                       </div>
                     </TableCell>
-                    <TableCell>{f.tratamiento}</TableCell>
                   </TableRow>
                 ))}
                 <TableRow className="smo-fila-total">
