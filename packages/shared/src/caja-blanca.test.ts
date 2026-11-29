@@ -120,7 +120,13 @@ describe('Caja blanca · nuevaAtencionSchema — conversión de campos vacíos y
   });
 
   it('receta: se conserva con solo medicamentos o solo recomendaciones; vacía se descarta', () => {
-    const med = { idMedicamento: 1, cantidad: '2', dosis: 'd', frecuencia: 'f', duracion: 'u' };
+    const med = {
+      medicamento: 'Ibuprofeno',
+      cantidad: '2',
+      dosis: 'd',
+      frecuencia: 'f',
+      duracion: 'u',
+    };
     expect(parse({ receta: { medicamentos: [med] } }).data?.receta?.medicamentos[0]?.cantidad).toBe(
       2,
     );

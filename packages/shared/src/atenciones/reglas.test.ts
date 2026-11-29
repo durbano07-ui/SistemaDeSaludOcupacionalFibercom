@@ -5,6 +5,7 @@ import {
   algunoRequierePreguntaTrabajo,
   calcularFechaFin,
   coincidenciasAlergia,
+  medicamentoDelCatalogo,
   normalizarTexto,
   requierePreguntaTrabajo,
 } from './reglas.js';
@@ -40,18 +41,15 @@ describe('requierePreguntaTrabajo (RN-05)', () => {
 
 describe('coincidenciasAlergia (RN-06)', () => {
   const amoxicilina = {
-    idMedicamento: 1,
     nombre: 'Amoxicilina',
     grupoFarmacologico: 'Penicilinas',
   };
-  const ibuprofeno = { idMedicamento: 2, nombre: 'Ibuprofeno', grupoFarmacologico: 'AINE' };
+  const ibuprofeno = { nombre: 'Ibuprofeno', grupoFarmacologico: 'AINE' };
   const paracetamol = {
-    idMedicamento: 3,
     nombre: 'Paracetamol',
     grupoFarmacologico: 'Analgésicos',
   };
   const cotrimoxazol = {
-    idMedicamento: 4,
     nombre: 'Cotrimoxazol',
     grupoFarmacologico: 'Sulfonamidas',
   };
@@ -62,13 +60,13 @@ describe('coincidenciasAlergia (RN-06)', () => {
 
   it('coincide por grupo farmacológico (singular/plural, sin tildes)', () => {
     expect(coincidenciasAlergia('Penicilína', [amoxicilina, paracetamol])).toEqual([
-      { idMedicamento: 1, medicamento: 'Amoxicilina', alergia: 'penicilina', por: 'grupo' },
+      { medicamento: 'Amoxicilina', alergia: 'penicilina', por: 'grupo' },
     ]);
   });
 
   it('coincide por nombre del medicamento', () => {
     expect(coincidenciasAlergia('ibuprofeno, polvo', [ibuprofeno])).toEqual([
-      { idMedicamento: 2, medicamento: 'Ibuprofeno', alergia: 'ibuprofeno', por: 'nombre' },
+      { medicamento: 'Ibuprofeno', alergia: 'ibuprofeno', por: 'nombre' },
     ]);
   });
 
@@ -133,5 +131,30 @@ describe('algunoRequierePreguntaTrabajo (RN-05 con varios diagnósticos)', () =>
     expect(algunoRequierePreguntaTrabajo(['M54.5', 'S93.4'])).toBe(true);
     expect(algunoRequierePreguntaTrabajo(['M54.5', 'J06.9'])).toBe(false);
     expect(algunoRequierePreguntaTrabajo([])).toBe(false);
+  });
+});
+
+describe('medicamentoDelCatalogo (RN-06 con texto libre)', () => {
+  const catalogo = [
+    { nombre: 'Amoxicilina', grupoFarmacologico: 'Penicilinas' },
+    { nombre: 'Amoxicilina + ácido clavulánico', grupoFarmacologico: 'Penicilinas' },
+    { nombre: 'Ibuprofeno', grupoFarmacologico: 'AINE' },
+  ];
+
+  it('reconoce el medicamento dentro de lo escrito, sin tildes ni mayúsculas', () => {
+    expect(medicamentoDelCatalogo('IBUPROFENO 400 mg tableta', catalogo)?.nombre).toBe(
+      'Ibuprofeno',
+    );
+  });
+
+  it('prefiere el nombre más completo', () => {
+    expect(
+      medicamentoDelCatalogo('Amoxicilina + acido clavulanico 875/125 mg', catalogo)?.nombre,
+    ).toBe('Amoxicilina + ácido clavulánico');
+  });
+
+  it('sin coincidencia devuelve undefined', () => {
+    expect(medicamentoDelCatalogo('Loratadina 10 mg', catalogo)).toBeUndefined();
+    expect(medicamentoDelCatalogo('', catalogo)).toBeUndefined();
   });
 });

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { fechaLocal, fechaSchema, instanteDeHoraLocal } from '../fechas/fechas.js';
-import { algunoRequierePreguntaTrabajo } from './reglas.js';
+import { algunoRequierePreguntaTrabajo, normalizarTexto } from './reglas.js';
 
 export const TIPOS_ATENCION = ['primera', 'subsecuente'] as const;
 export const tipoAtencionSchema = z.enum(TIPOS_ATENCION, { error: 'Elige el tipo de atención' });
@@ -12,6 +12,8 @@ export const TIPOS_EVENTO = [
   'enfermedad_profesional',
   'accidente_trabajo',
   'incidente_trabajo',
+  'grupo_prioritario',
+  'grupo_vulnerable',
 ] as const;
 export const tipoEventoSchema = z.enum(TIPOS_EVENTO, { error: 'Elige el tipo de evento' });
 export type TipoEvento = z.infer<typeof tipoEventoSchema>;
@@ -21,13 +23,12 @@ export const NOMBRES_TIPO_EVENTO: Record<TipoEvento, string> = {
   enfermedad_profesional: 'Enfermedad profesional',
   accidente_trabajo: 'Accidente de trabajo',
   incidente_trabajo: 'Incidente de trabajo',
+  grupo_prioritario: 'Grupos prioritarios',
+  grupo_vulnerable: 'Grupos vulnerables',
 };
 
 /** Diagnósticos adicionales por atención, además del principal (tabla atencion_diagnostico). */
 export const MAX_DIAGNOSTICOS_ADICIONALES = 5;
-
-/** Margen para la "fecha no futura" (relojes del navegador y del servidor no siempre coinciden). */
-export const TOLERANCIA_FECHA_FUTURA_MS = 2 * 60_000;
 
 // ------------------------------------------------------------ campos comunes
 
@@ -112,7 +113,8 @@ export const signosVitalesSchema = z.object({
 });
 
 export const detalleRecetaSchema = z.object({
-  idMedicamento: z.number({ error: 'Elige el medicamento' }).int().positive('Elige el medicamento'),
+  /** Escrito libremente por el médico: nombre, concentración y forma ("Ibuprofeno 400 mg tableta"). */
+  medicamento: textoObligatorio('Escribe el medicamento', 150),
   cantidad: z.preprocess(
     vacioAIndefinido,
     z
@@ -126,6 +128,16 @@ export const detalleRecetaSchema = z.object({
   duracion: textoObligatorio('Ingresa la duración', 50),
   indicaciones: textoOpcional(255),
 });
+
+/** Opciones del formulario de receta; la primera de cada lista es la predeterminada. */
+export const DOSIS_PREDETERMINADA = '1 tableta';
+export const FRECUENCIAS_RECETA = [
+  'cada 8 horas',
+  'cada 12 horas',
+  'cada 24 horas',
+  'cada 48 horas',
+] as const;
+export const DURACIONES_RECETA = ['3 días', '5 días', '7 días'] as const;
 
 export const recetaSchema = z.object({
   medicamentos: z.array(detalleRecetaSchema).max(20, 'Máximo 20 medicamentos por receta'),
@@ -183,8 +195,9 @@ export const nuevaAtencionSchema = z
     proximaCita: fechaOpcionalSchema,
   })
   .superRefine((datos, ctx) => {
-    // RN-04: la fecha no puede ser futura
-    if (new Date(datos.fecha).getTime() > Date.now() + TOLERANCIA_FECHA_FUTURA_MS) {
+    // RN-04: la fecha no puede ser futura. Solo se compara el día (hora de Ecuador); la hora se
+    // guarda tal como la escribió el médico, sin validarla contra el reloj.
+    if (fechaLocal(datos.fecha) > fechaLocal(new Date())) {
       ctx.addIssue({
         code: 'custom',
         path: ['fecha'],
@@ -253,16 +266,17 @@ export const nuevaAtencionSchema = z
           message: 'La receta necesita al menos un medicamento o una recomendación',
         });
       }
-      const vistos = new Set<number>();
+      const vistos = new Set<string>();
       receta.medicamentos.forEach((detalle, indice) => {
-        if (vistos.has(detalle.idMedicamento)) {
+        const clave = normalizarTexto(detalle.medicamento).replace(/\s+/g, ' ');
+        if (vistos.has(clave)) {
           ctx.addIssue({
             code: 'custom',
-            path: ['receta', 'medicamentos', indice, 'idMedicamento'],
+            path: ['receta', 'medicamentos', indice, 'medicamento'],
             message: 'Este medicamento ya está en la receta',
           });
         }
-        vistos.add(detalle.idMedicamento);
+        vistos.add(clave);
       });
     }
   })

@@ -116,13 +116,12 @@ function terminos(texto: string | null | undefined): Set<string> {
 }
 
 export interface MedicamentoParaAlergia {
-  idMedicamento: number;
+  /** Lo que escribió el médico en la receta. */
   nombre: string;
   grupoFarmacologico?: string | null;
 }
 
 export interface CoincidenciaAlergia {
-  idMedicamento: number;
   medicamento: string;
   /** Palabra de las alergias del paciente que coincidió. */
   alergia: string;
@@ -150,7 +149,6 @@ export function coincidenciasAlergia(
     const termino = porNombre ?? porGrupo;
     if (termino) {
       coincidencias.push({
-        idMedicamento: med.idMedicamento,
         medicamento: med.nombre,
         alergia: termino,
         por: porNombre ? 'nombre' : 'grupo',
@@ -158,4 +156,32 @@ export function coincidenciasAlergia(
     }
   }
   return coincidencias;
+}
+
+export interface MedicamentoDeCatalogo {
+  nombre: string;
+  grupoFarmacologico?: string | null;
+}
+
+/**
+ * Medicamento del catálogo que aparece en lo escrito en la receta, para conocer su grupo
+ * farmacológico (RN-06): "amoxicilina 500 mg cápsulas" → Amoxicilina (Penicilinas).
+ * Todas las palabras del nombre del catálogo deben estar en el texto; gana el nombre más largo.
+ */
+export function medicamentoDelCatalogo<T extends MedicamentoDeCatalogo>(
+  texto: string,
+  catalogo: readonly T[],
+): T | undefined {
+  const escritas = terminos(texto);
+  let elegido: T | undefined;
+  let largo = 0;
+  for (const med of catalogo) {
+    const delNombre = [...terminos(med.nombre)];
+    if (delNombre.length === 0 || !delNombre.every((t) => escritas.has(t))) continue;
+    if (delNombre.length > largo) {
+      elegido = med;
+      largo = delNombre.length;
+    }
+  }
+  return elegido;
 }

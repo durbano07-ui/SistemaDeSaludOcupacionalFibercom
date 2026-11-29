@@ -69,6 +69,19 @@ describe('textoMedicamentos', () => {
     );
   });
 
+  it('medicamento escrito libremente (sin concentración aparte): sin espacio sobrante', () => {
+    expect(
+      textoMedicamentos([
+        {
+          nombre: 'Ibuprofeno 400 mg tableta',
+          concentracion: '',
+          dosis: '1 tableta',
+          frecuencia: 'cada 8 horas',
+        },
+      ]),
+    ).toBe('Ibuprofeno 400 mg tableta – 1 t c/8 h');
+  });
+
   it('sin receta: "—"', () => {
     expect(textoMedicamentos([])).toBe('—');
   });

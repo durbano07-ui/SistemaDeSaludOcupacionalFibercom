@@ -66,6 +66,43 @@ export function calcularEdad(fechaNacimiento: string, hoy: string): number {
   return ah! - an! - (cumplioEsteAnio ? 0 : 1);
 }
 
+/**
+ * Edad exacta a la fecha `hoy` (ambas 'YYYY-MM-DD'): años, meses y días cumplidos. Los días se
+ * cuentan desde el último aniversario mensual, ajustado al largo del mes (quien nació un 31 cumple
+ * meses el 28, 29 o 30 en los meses más cortos).
+ */
+export function edadDetallada(
+  fechaNacimiento: string,
+  hoy: string,
+): { anios: number; meses: number; dias: number; texto: string } {
+  const [an, mn, dn] = fechaNacimiento.split('-').map(Number);
+  const [ah, mh, dh] = hoy.split('-').map(Number);
+  const instanteHoy = Date.UTC(ah!, mh! - 1, dh!);
+  /** Aniversario a los `meses` meses del nacimiento, con el día ajustado al largo del mes. */
+  const aniversario = (meses: number) => {
+    const indice = mn! - 1 + meses;
+    const anio = an! + Math.floor(indice / 12);
+    const mes = indice % 12;
+    const largo = new Date(Date.UTC(anio, mes + 1, 0)).getUTCDate();
+    return Date.UTC(anio, mes, Math.min(dn!, largo));
+  };
+
+  let totalMeses = (ah! - an!) * 12 + (mh! - mn!);
+  if (instanteHoy < aniversario(totalMeses)) totalMeses--;
+  const anios = Math.floor(totalMeses / 12);
+  const meses = totalMeses % 12;
+  const dias = Math.round((instanteHoy - aniversario(totalMeses)) / 86_400_000);
+
+  const unidad = (n: number, singular: string, plural: string) =>
+    `${n} ${n === 1 ? singular : plural}`;
+  return {
+    anios,
+    meses,
+    dias,
+    texto: `${unidad(anios, 'año', 'años')}, ${unidad(meses, 'mes', 'meses')} y ${unidad(dias, 'día', 'días')}`,
+  };
+}
+
 function esFechaReal(texto: string): boolean {
   const [anio, mes, dia] = texto.split('-').map(Number);
   const fecha = new Date(Date.UTC(anio!, mes! - 1, dia!));

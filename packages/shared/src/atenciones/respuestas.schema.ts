@@ -61,7 +61,6 @@ export type HistorialAtenciones = z.infer<typeof historialAtencionesSchema>;
 
 export const alertaSignoVitalSchema = z.object({ campo: z.string(), mensaje: z.string() });
 export const coincidenciaAlergiaSchema = z.object({
-  idMedicamento: z.number().int(),
   medicamento: z.string(),
   alergia: z.string(),
   por: z.enum(['nombre', 'grupo']),
@@ -104,14 +103,21 @@ export const atencionDetalleSchema = z.object({
     nombres: z.string(),
     cedula: z.string(),
     edad: z.number().int(),
+    /** 'YYYY-MM-DD', para la edad detallada (años, meses y días) de la receta. */
+    fechaNacimiento: fechaSchema,
     sexo: z.enum(['hombre', 'mujer']),
     cargo: z.string(),
     departamento: z.string(),
     base: z.string(),
+    /** Alergias de la historia clínica, o null si no hay registradas. */
+    alergias: z.string().nullable(),
+    /** Número de historia clínica, o null si el paciente todavía no tiene una. */
+    numeroHistoria: z.string().nullable(),
   }),
   medico: z.object({
     nombres: z.string(),
     apellidos: z.string(),
+    cedula: z.string(),
     codigoMedico: z.string().nullable(),
   }),
   evolucion: z.object({
@@ -134,9 +140,11 @@ export const atencionDetalleSchema = z.object({
       signosAlarma: z.string().nullable(),
       medicamentos: z.array(
         z.object({
+          /** Lo escrito en la receta (o, en recetas anteriores, el nombre del catálogo). */
           nombre: z.string(),
-          presentacion: z.string(),
-          concentracion: z.string(),
+          /** Solo en recetas anteriores, hechas con el catálogo. */
+          presentacion: z.string().nullable(),
+          concentracion: z.string().nullable(),
           cantidad: z.number().int(),
           dosis: z.string(),
           frecuencia: z.string(),

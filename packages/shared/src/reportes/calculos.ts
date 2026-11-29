@@ -53,6 +53,7 @@ export function evaluarMeta(
 
 export interface MedicamentoRecetado {
   nombre: string;
+  /** Vacía cuando el medicamento se escribió libremente (el texto ya la incluye). */
   concentracion: string;
   dosis: string;
   frecuencia: string;
@@ -85,7 +86,7 @@ export function textoMedicamentos(medicamentos: readonly MedicamentoRecetado[]):
       const dosificacion = [abreviarDosis(m.dosis), abreviarFrecuencia(m.frecuencia)]
         .filter(Boolean)
         .join(' ');
-      return `${m.nombre} ${m.concentracion} – ${dosificacion}`;
+      return `${[m.nombre, m.concentracion].filter(Boolean).join(' ')} – ${dosificacion}`;
     })
     .join('; ');
 }

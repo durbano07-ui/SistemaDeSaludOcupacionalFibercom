@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { fechaLocal } from '../fechas/fechas.js';
 import { type NuevaAtencionEntrada, nuevaAtencionSchema } from './atencion.schema.js';
 
 const base: NuevaAtencionEntrada = {
@@ -30,6 +31,8 @@ describe('nuevaAtencionSchema', () => {
   it('RN-04: rechaza fechas futuras y próximas citas que no son posteriores', () => {
     const manana = new Date(Date.now() + 86_400_000).toISOString();
     expect(errores({ fecha: manana }).fecha).toBe('La fecha de la atención no puede ser futura');
+    // Solo cuenta el día: una hora posterior del mismo día (Ecuador) se acepta.
+    expect(errores({ fecha: `${fechaLocal(new Date())}T23:59` }).fecha).toBeUndefined();
     expect(errores({ proximaCita: '2026-11-26' }).proximaCita).toBe(
       'La próxima cita debe ser posterior a la fecha de la atención',
     );
@@ -69,7 +72,7 @@ describe('nuevaAtencionSchema', () => {
 
   it('RN-07: receta con medicamento o recomendación, sin repetir y con cantidad > 0', () => {
     const detalle = {
-      idMedicamento: 5,
+      medicamento: 'Ibuprofeno 400 mg tableta',
       cantidad: 10,
       dosis: '1 tableta',
       frecuencia: 'c/8 h',
@@ -81,9 +84,11 @@ describe('nuevaAtencionSchema', () => {
       ],
     ).toBe('La receta necesita al menos un medicamento o una recomendación');
     expect(
-      errores({ receta: { medicamentos: [detalle, detalle] } })[
-        'receta.medicamentos.1.idMedicamento'
-      ],
+      errores({
+        receta: {
+          medicamentos: [detalle, { ...detalle, medicamento: '  IBUPROFENO 400 mg  tableta ' }],
+        },
+      })['receta.medicamentos.1.medicamento'],
     ).toBe('Este medicamento ya está en la receta');
     expect(
       errores({ receta: { medicamentos: [{ ...detalle, cantidad: 0 }] } })[

@@ -204,7 +204,6 @@ export const morbilidadSchema = z.object({
     cie10Schema.extend({
       casos: z.number().int(),
       porcentaje: z.number().nullable(),
-      tratamiento: z.string(),
     }),
   ),
 });
