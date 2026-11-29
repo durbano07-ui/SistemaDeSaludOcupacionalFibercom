@@ -16,6 +16,8 @@ export default defineConfig({
   server: {
     port: 5173,
     strictPort: true,
+    // Enlace público temporal con el túnel de Cloudflare (solo servidor de desarrollo).
+    allowedHosts: ['.trycloudflare.com'],
     proxy: {
       '/api': 'http://localhost:3000',
     },
