@@ -27,7 +27,7 @@ import { formatearDia } from '../lib/fecha';
 import { useFormulario } from '../lib/formulario';
 
 // Pestaña "Historia clínica": antecedentes y hábitos del paciente. Una historia por paciente;
-// se abre una vez y luego se edita. Abrir y editar requieren el permiso de atenciones.
+// se abre una vez y luego se edita. Abrir y editar requieren el permiso historia_clinica.
 
 /** Campos de texto largo, en el orden en que se muestran. */
 const TEXTOS = [
@@ -41,7 +41,7 @@ const TEXTOS = [
 const SIN_REGISTRAR = 'Sin registrar';
 
 export function PestanaHistoria({ idPaciente }: { idPaciente: number }) {
-  const puedeEditar = usePermiso('atenciones');
+  const puedeEditar = usePermiso('historia_clinica');
   const consulta = useHistoria(idPaciente);
   const [editando, setEditando] = useState(false);
 

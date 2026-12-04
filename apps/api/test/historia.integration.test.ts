@@ -14,6 +14,7 @@ describe('Historia clínica (integración)', () => {
   let idMedico: number;
   let tokenMedico: string;
   let tokenLectura: string;
+  let tokenEditor: string;
   let tokenSinPermisos: string;
 
   const completa = {
@@ -52,17 +53,28 @@ describe('Historia clínica (integración)', () => {
       'medico_ocupacional',
       cedulaNueva(),
     );
-    // Personal de apoyo: uno con permiso de ver datos clínicos (sin "atenciones") y otro sin nada
-    const idLectura = await usuarioSistema(prisma, 'prueba_hc_lectura', 'apoyo', cedulaNueva());
-    const { idPermiso } = await prisma.permiso.findUniqueOrThrow({
-      where: { codigo: 'datos_clinicos' },
-    });
-    await prisma.usuarioPermiso.create({
-      data: { idUsuario: idLectura, idPermiso, idUsuarioOtorga: idMedico },
-    });
+    // Personal de apoyo con permisos extra: uno que ve y registra atenciones (pero no edita la
+    // historia), otro que ve y edita la historia, y otro sin nada
+    const otorgar = async (idUsuario: number, codigos: string[]) => {
+      for (const codigo of codigos) {
+        const { idPermiso } = await prisma.permiso.findUniqueOrThrow({ where: { codigo } });
+        await prisma.usuarioPermiso.create({
+          data: { idUsuario, idPermiso, idUsuarioOtorga: idMedico },
+        });
+      }
+    };
+    await otorgar(await usuarioSistema(prisma, 'prueba_hc_lectura', 'apoyo', cedulaNueva()), [
+      'datos_clinicos',
+      'atenciones',
+    ]);
+    await otorgar(await usuarioSistema(prisma, 'prueba_hc_editor', 'apoyo', cedulaNueva()), [
+      'datos_clinicos',
+      'historia_clinica',
+    ]);
     await usuarioSistema(prisma, 'prueba_hc_sin_permisos', 'apoyo', cedulaNueva());
     tokenMedico = await token(app, 'prueba_hc_medico');
     tokenLectura = await token(app, 'prueba_hc_lectura');
+    tokenEditor = await token(app, 'prueba_hc_editor');
     tokenSinPermisos = await token(app, 'prueba_hc_sin_permisos');
   });
 
@@ -188,13 +200,15 @@ describe('Historia clínica (integración)', () => {
     expect(await prisma.historiaClinica.count({ where: { idUsuario: idPaciente } })).toBe(0);
   });
 
-  it('permisos: ver requiere datos_clinicos; abrir y editar requieren atenciones', async () => {
+  it('permisos: ver requiere datos_clinicos; abrir y editar requieren historia_clinica', async () => {
     const idPaciente = await pacienteNuevo(prisma);
+    // Registrar atenciones no basta para abrir o editar la historia
     await abrir(idPaciente, completa, tokenLectura).expect(403);
-    await abrir(idPaciente, completa).expect(201);
+    await abrir(idPaciente, completa, tokenEditor).expect(201);
 
     await obtener(idPaciente, tokenLectura).expect(200);
     await editar(idPaciente, { ...completa, alergias: 'Ninguna' }, tokenLectura).expect(403);
+    await editar(idPaciente, { ...completa, alergias: 'Ninguna' }, tokenEditor).expect(200);
 
     await obtener(idPaciente, tokenSinPermisos).expect(403);
     await http().get(ruta(idPaciente)).expect(401);

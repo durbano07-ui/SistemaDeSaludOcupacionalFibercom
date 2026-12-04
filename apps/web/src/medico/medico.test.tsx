@@ -712,10 +712,11 @@ describe('Pestaña Historia clínica', () => {
     expect(fetchSimulado.mock.calls.some(([, init]) => init?.method === 'PATCH')).toBe(false);
   });
 
-  it('sin el permiso de atenciones se ve la historia pero no se edita', async () => {
+  it('sin el permiso historia_clinica se ve la historia pero no se edita', async () => {
     const usuario = userEvent.setup();
     renderizarEn('/medico?paciente=5', {
-      usuario: { ...USUARIO_MEDICO, permisos: ['datos_clinicos'] },
+      // Registrar atenciones no basta para editar la historia
+      usuario: { ...USUARIO_MEDICO, permisos: ['datos_clinicos', 'atenciones'] },
       respuestas: {
         '/api/v1/pacientes/5': () => Response.json(resumen()),
         [`/api/v1/pacientes/5/atenciones?mes=${MES}`]: () =>

@@ -35,7 +35,7 @@ export class HistoriaClinicaController {
   }
 
   @Post()
-  @RequierePermiso('atenciones')
+  @RequierePermiso('historia_clinica')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Abrir la historia clínica del paciente' })
   @ApiBody({ schema: esquemaOpenApi(historiaEntradaSchema, 'input') })
@@ -48,7 +48,7 @@ export class HistoriaClinicaController {
   }
 
   @Patch()
-  @RequierePermiso('atenciones')
+  @RequierePermiso('historia_clinica')
   @ApiOperation({ summary: 'Editar la historia clínica del paciente' })
   @ApiBody({ schema: esquemaOpenApi(historiaEntradaSchema, 'input') })
   @ApiOkResponse({ schema: esquemaOpenApi(historiaDetalleSchema) })
