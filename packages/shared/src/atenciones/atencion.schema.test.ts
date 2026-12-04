@@ -28,6 +28,15 @@ describe('nuevaAtencionSchema', () => {
     expect(datos.ocurrioEnTrabajo).toBeNull();
   });
 
+  it('guarda el motivo en mayúsculas (sin espacios sobrantes)', () => {
+    expect(nuevaAtencionSchema.parse({ ...base, motivo: '  DOlor de espalda ' }).motivo).toBe(
+      'DOLOR DE ESPALDA',
+    );
+    expect(nuevaAtencionSchema.parse({ ...base, motivo: 'ñaña y cefalea' }).motivo).toBe(
+      'ÑAÑA Y CEFALEA',
+    );
+  });
+
   it('RN-04: rechaza fechas futuras y próximas citas que no son posteriores', () => {
     const manana = new Date(Date.now() + 86_400_000).toISOString();
     expect(errores({ fecha: manana }).fecha).toBe('La fecha de la atención no puede ser futura');

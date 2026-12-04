@@ -638,3 +638,12 @@
   justify-content: flex-end;
   gap: 1rem;
 }
+
+// El motivo se guarda en mayúsculas: se muestra así desde que se escribe
+#atencion-motivo {
+  text-transform: uppercase;
+
+  &::placeholder {
+    text-transform: none;
+  }
+}

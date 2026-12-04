@@ -167,7 +167,10 @@ export const nuevaAtencionSchema = z
     idPaciente: z.number().int().positive(),
     tipoAtencion: tipoAtencionSchema,
     fecha: fechaHoraSchema,
-    motivo: textoObligatorio('Ingresa el motivo de consulta', 5000),
+    // En mayúsculas: así no quedan mezclas como "DOlor de espalda" en historial y reportes
+    motivo: textoObligatorio('Ingresa el motivo de consulta', 5000).transform((v) =>
+      v.toLocaleUpperCase('es'),
+    ),
     enfermedadActual: textoObligatorio('Describe la enfermedad actual', 5000),
     idCie10: z
       .string({ error: 'Elige el diagnóstico CIE-10' })
