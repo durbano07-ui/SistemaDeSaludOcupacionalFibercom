@@ -27,27 +27,6 @@
   &--documento .smo-logo__imagen {
     block-size: 2.75rem;
   }
-
-  // En el login y en los documentos el nombre del sistema ya aparece al lado o debajo
-  &--grande .smo-logo__sistema,
-  &--documento .smo-logo__sistema {
-    display: none;
-  }
-
-  &__sistema {
-    padding-inline-start: 0.75rem;
-    border-inline-start: 1px solid var(--cds-border-subtle);
-    font-size: 0.875rem;
-  }
-
-  // En el celular el encabezado necesita el espacio para Perfil y Salir
-  .cds--header & {
-    @media (max-width: 42rem) {
-      .smo-logo__sistema {
-        display: none;
-      }
-    }
-  }
 }
 
 // Opción activa: subrayado rojo (navegación lateral y superior)

@@ -9,15 +9,10 @@ interface LogoProps {
   tamano?: 'encabezado' | 'grande' | 'documento';
 }
 
-/** Logo oficial de FIBERCOM con el nombre del sistema. */
+/** Logo oficial de FIBERCOM. */
 export function Logo({ inicio, tamano = 'encabezado' }: LogoProps) {
   const clase = `smo-logo smo-logo--${tamano}`;
-  const contenido = (
-    <>
-      <img className="smo-logo__imagen" src={logoFibercom} alt="" />
-      <span className="smo-logo__sistema">Medicina Ocupacional</span>
-    </>
-  );
+  const contenido = <img className="smo-logo__imagen" src={logoFibercom} alt="" />;
   if (!inicio) {
     return (
       <div className={clase} role="img" aria-label="FIBERCOM — Medicina Ocupacional">
