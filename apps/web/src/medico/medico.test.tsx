@@ -1,4 +1,4 @@
-import type { AtencionListada, ResumenPaciente } from '@smo/shared';
+import type { AtencionListada, HistoriaDetalle, ResumenPaciente } from '@smo/shared';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -564,5 +564,116 @@ describe('Pestaña Consultas anteriores', () => {
     expect(within(paginacion).getByRole('button', { name: 'Anterior' })).toBeEnabled();
     // Solo la fecha (sin hora)
     expect(screen.getByText('12/11/2026')).toBeInTheDocument();
+  });
+});
+
+describe('Pestaña Historia clínica', () => {
+  const historia = (cambios: Partial<HistoriaDetalle> = {}): HistoriaDetalle => ({
+    id: 1,
+    numeroHistoria: 'HC-000005',
+    fechaApertura: '2026-12-01',
+    antecedentesPersonales: 'Hipertensión arterial',
+    antecedentesQuirurgicos: null,
+    antecedentesFamiliares: null,
+    alergias: 'Penicilina',
+    consumoTabaco: 'ex_fumador',
+    consumoAlcohol: null,
+    otrasSustancias: null,
+    actividadFisica: null,
+    medicacionHabitual: null,
+    actualizadoEn: '2026-12-01T15:00:00.000Z',
+    ...cambios,
+  });
+
+  it('sin historia ofrece abrirla y, al guardar, la muestra', async () => {
+    const usuario = userEvent.setup();
+    let enviado: unknown;
+    abrirPaciente(resumen(), {
+      'POST /api/v1/pacientes/5/historia': (init?: RequestInit) => {
+        enviado = JSON.parse(String(init?.body));
+        return Response.json(historia({ antecedentesPersonales: null }), { status: 201 });
+      },
+    });
+
+    await usuario.click(await screen.findByRole('tab', { name: 'Historia clínica' }));
+    expect(
+      await screen.findByText('El paciente todavía no tiene historia clínica.'),
+    ).toBeInTheDocument();
+    await usuario.click(screen.getByRole('button', { name: 'Abrir historia clínica' }));
+
+    await usuario.type(screen.getByLabelText('Alergias'), 'Penicilina');
+    await usuario.selectOptions(screen.getByLabelText('Consumo de tabaco'), 'Ex fumador');
+    await usuario.click(screen.getByRole('button', { name: 'Abrir historia' }));
+
+    expect(await screen.findByText('Historia HC-000005')).toBeInTheDocument();
+    expect(screen.getByText('Abierta el 01/12/2026')).toBeInTheDocument();
+    // Lo vacío viaja como null
+    expect(enviado).toMatchObject({
+      alergias: 'Penicilina',
+      consumoTabaco: 'ex_fumador',
+      consumoAlcohol: null,
+      antecedentesPersonales: null,
+    });
+  });
+
+  it('edita: "Guardar cambios" se activa solo con cambios y envía PATCH', async () => {
+    const usuario = userEvent.setup();
+    let enviado: unknown;
+    abrirPaciente(resumen(), {
+      '/api/v1/pacientes/5/historia': () => Response.json(historia()),
+      'PATCH /api/v1/pacientes/5/historia': (init?: RequestInit) => {
+        enviado = JSON.parse(String(init?.body));
+        return Response.json(historia({ alergias: 'Penicilina, ibuprofeno' }));
+      },
+    });
+
+    await usuario.click(await screen.findByRole('tab', { name: 'Historia clínica' }));
+    expect(await screen.findByText('Hipertensión arterial')).toBeInTheDocument();
+    expect(screen.getByText('Ex fumador')).toBeInTheDocument();
+
+    await usuario.click(screen.getByRole('button', { name: 'Editar' }));
+    const guardar = screen.getByRole('button', { name: 'Guardar cambios' });
+    expect(guardar).toBeDisabled();
+
+    await usuario.type(screen.getByLabelText('Alergias'), ', ibuprofeno');
+    expect(guardar).toBeEnabled();
+    await usuario.click(guardar);
+
+    expect(await screen.findByText('Penicilina, ibuprofeno')).toBeInTheDocument();
+    expect(enviado).toMatchObject({ alergias: 'Penicilina, ibuprofeno' });
+  });
+
+  it('cancelar la edición no envía nada', async () => {
+    const usuario = userEvent.setup();
+    const { fetchSimulado } = abrirPaciente(resumen(), {
+      '/api/v1/pacientes/5/historia': () => Response.json(historia()),
+    });
+
+    await usuario.click(await screen.findByRole('tab', { name: 'Historia clínica' }));
+    await usuario.click(await screen.findByRole('button', { name: 'Editar' }));
+    await usuario.type(screen.getByLabelText('Alergias'), ', polen');
+    await usuario.click(screen.getByRole('button', { name: 'Cancelar' }));
+
+    // Vuelve a la vista sin lo escrito
+    expect(await screen.findByRole('button', { name: 'Editar' })).toBeInTheDocument();
+    expect(screen.queryByText('Penicilina, polen')).not.toBeInTheDocument();
+    expect(fetchSimulado.mock.calls.some(([, init]) => init?.method === 'PATCH')).toBe(false);
+  });
+
+  it('sin el permiso de atenciones se ve la historia pero no se edita', async () => {
+    const usuario = userEvent.setup();
+    renderizarEn('/medico?paciente=5', {
+      usuario: { ...USUARIO_MEDICO, permisos: ['datos_clinicos'] },
+      respuestas: {
+        '/api/v1/pacientes/5': () => Response.json(resumen()),
+        [`/api/v1/pacientes/5/atenciones?mes=${MES}`]: () =>
+          Response.json({ mes: MES, atenciones: [] }),
+        '/api/v1/pacientes/5/historia': () => Response.json(historia()),
+      },
+    });
+
+    await usuario.click(await screen.findByRole('tab', { name: 'Historia clínica' }));
+    expect(await screen.findByText('Hipertensión arterial')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Editar' })).not.toBeInTheDocument();
   });
 });

@@ -20,6 +20,7 @@ import { ModalBuscarPaciente } from './ModalBuscarPaciente';
 import { ModalNuevaAtencion } from './ModalNuevaAtencion';
 import { PestanaAtenciones } from './PestanaAtenciones';
 import { PestanaConsultasAnteriores } from './PestanaConsultasAnteriores';
+import { PestanaHistoria } from './PestanaHistoria';
 import { TarjetaPaciente } from './TarjetaPaciente';
 
 function ProximoModulo() {
@@ -116,7 +117,7 @@ export function PantallaMedico() {
                   />
                 </TabPanel>
                 <TabPanel>
-                  <ProximoModulo />
+                  <PestanaHistoria key={paciente.id} idPaciente={paciente.id} />
                 </TabPanel>
                 <TabPanel>
                   <ProximoModulo />

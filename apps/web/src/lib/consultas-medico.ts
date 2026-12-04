@@ -3,6 +3,9 @@ import {
   atencionesDelMesSchema,
   type AtencionRegistrada,
   atencionRegistradaSchema,
+  type HistoriaDatos,
+  type HistoriaDetalle,
+  historiaDetalleSchema,
   historialAtencionesSchema,
   listaCie10Schema,
   listaMedicamentosSchema,
@@ -14,7 +17,7 @@ import {
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 
-import { enviar, pedir } from './api';
+import { enviar, ErrorApi, pedir } from './api';
 
 /** Claves de TanStack Query: todo lo de un paciente cuelga de ['paciente', id]. */
 export const claves = {
@@ -22,6 +25,7 @@ export const claves = {
   paciente: (id: number) => ['paciente', id] as const,
   atencionesMes: (id: number, mes: string) => ['paciente', id, 'atenciones', mes] as const,
   historial: (id: number, pagina: number) => ['paciente', id, 'historial', pagina] as const,
+  historia: (id: number) => ['paciente', id, 'historia'] as const,
   atencion: (id: number) => ['atencion', id] as const,
   cie10: (q: string) => ['cie10', q] as const,
   medicamentos: (q: string) => ['medicamentos', q] as const,
@@ -112,5 +116,30 @@ export function useRegistrarAtencion(idPaciente: number) {
     mutationFn: (datos: NuevaAtencion): Promise<AtencionRegistrada> =>
       enviar('/atenciones', atencionRegistradaSchema, datos),
     onSuccess: () => cliente.invalidateQueries({ queryKey: claves.paciente(idPaciente) }),
+  });
+}
+
+/** Historia clínica del paciente, o null si todavía no tiene (la API responde 404). */
+export function useHistoria(id: number) {
+  return useQuery({
+    queryKey: claves.historia(id),
+    queryFn: async (): Promise<HistoriaDetalle | null> => {
+      try {
+        return await pedir(`/pacientes/${id}/historia`, historiaDetalleSchema);
+      } catch (error) {
+        if (error instanceof ErrorApi && error.status === 404) return null;
+        throw error;
+      }
+    },
+  });
+}
+
+/** Abre la historia (POST) o la edita (PATCH) y deja la respuesta en la caché. */
+export function useGuardarHistoria(id: number, existe: boolean) {
+  const cliente = useQueryClient();
+  return useMutation({
+    mutationFn: (datos: HistoriaDatos): Promise<HistoriaDetalle> =>
+      enviar(`/pacientes/${id}/historia`, historiaDetalleSchema, datos, existe ? 'PATCH' : 'POST'),
+    onSuccess: (historia) => cliente.setQueryData(claves.historia(id), historia),
   });
 }
