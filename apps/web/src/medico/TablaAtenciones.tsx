@@ -9,12 +9,21 @@ interface TablaAtencionesProps {
   etiqueta: string;
   /** Pestaña "Atenciones": enlaces "Ver receta / Ver certificado". */
   onVer?: (idAtencion: number, tipo: TipoDocumento) => void;
-  /** Pestaña "Consultas anteriores": columna Fecha (solo la fecha), sin acciones. */
-  conFecha?: boolean;
+  /**
+   * Pestaña "Consultas anteriores": columna Fecha (solo la fecha) y, en vez de receta y
+   * certificado, un enlace "Ver atención".
+   */
+  onVerAtencion?: (idAtencion: number) => void;
 }
 
 /** Tabla de atenciones; se desplaza dentro de su caja en pantallas pequeñas. */
-export function TablaAtenciones({ atenciones, etiqueta, onVer, conFecha }: TablaAtencionesProps) {
+export function TablaAtenciones({
+  atenciones,
+  etiqueta,
+  onVer,
+  onVerAtencion,
+}: TablaAtencionesProps) {
+  const conFecha = onVerAtencion !== undefined;
   const enlace = (a: AtencionListada, tipo: TipoDocumento, texto: string) =>
     onVer ? (
       <Link
@@ -40,8 +49,14 @@ export function TablaAtenciones({ atenciones, etiqueta, onVer, conFecha }: Tabla
             {conFecha ? <TableHeader>Fecha</TableHeader> : <TableHeader>Cargo</TableHeader>}
             <TableHeader>Motivo</TableHeader>
             <TableHeader>Diagnóstico</TableHeader>
-            <TableHeader>Receta</TableHeader>
-            <TableHeader>Certificado</TableHeader>
+            {conFecha ? (
+              <TableHeader>Atención</TableHeader>
+            ) : (
+              <>
+                <TableHeader>Receta</TableHeader>
+                <TableHeader>Certificado</TableHeader>
+              </>
+            )}
           </TableRow>
         </TableHead>
         <TableBody>
@@ -61,10 +76,27 @@ export function TablaAtenciones({ atenciones, etiqueta, onVer, conFecha }: Tabla
                   </span>
                 ))}
               </TableCell>
-              <TableCell>{a.tieneReceta ? enlace(a, 'receta', 'Ver receta') : '—'}</TableCell>
-              <TableCell>
-                {a.tieneCertificado ? enlace(a, 'certificado', 'Ver certificado') : '—'}
-              </TableCell>
+              {conFecha ? (
+                <TableCell>
+                  <Link
+                    href="#"
+                    aria-label={`Ver atención ${a.codigo}`}
+                    onClick={(evento) => {
+                      evento.preventDefault();
+                      onVerAtencion(a.id);
+                    }}
+                  >
+                    Ver atención
+                  </Link>
+                </TableCell>
+              ) : (
+                <>
+                  <TableCell>{a.tieneReceta ? enlace(a, 'receta', 'Ver receta') : '—'}</TableCell>
+                  <TableCell>
+                    {a.tieneCertificado ? enlace(a, 'certificado', 'Ver certificado') : '—'}
+                  </TableCell>
+                </>
+              )}
             </TableRow>
           ))}
         </TableBody>

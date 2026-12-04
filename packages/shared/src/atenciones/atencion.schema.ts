@@ -158,6 +158,8 @@ export const certificadoSchema = z.object({
   ),
   fechaInicio: fechaSchema,
 });
+/** Certificado de reposo; también el cuerpo de `POST /atenciones/:id/certificado`. */
+export type Certificado = z.output<typeof certificadoSchema>;
 
 // ----------------------------------------------------------- nueva atención
 

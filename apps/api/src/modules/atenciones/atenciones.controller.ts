@@ -12,6 +12,8 @@ import {
   atencionDetalleSchema,
   type AtencionRegistrada,
   atencionRegistradaSchema,
+  type Certificado,
+  certificadoSchema,
   type NuevaAtencion,
   nuevaAtencionSchema,
 } from '@smo/shared';
@@ -54,5 +56,23 @@ export class AtencionesController {
   @ApiOkResponse({ schema: esquemaOpenApi(atencionDetalleSchema) })
   detalle(@Param('id', idPipe) id: number): Promise<AtencionDetalle> {
     return this.atenciones.detalle(id);
+  }
+
+  @Post(':id/certificado')
+  @RequierePermiso('atenciones')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({
+    summary: 'Emite el certificado de reposo de una atención que no lo tiene',
+    description:
+      'Uno por atención: 409 si ya lo tiene. La fecha de fin la calcula la API (RN-08); el ' +
+      'reposo no puede empezar antes del día de la atención (400). Devuelve el detalle.',
+  })
+  @ApiBody({ schema: esquemaOpenApi(certificadoSchema, 'input') })
+  @ApiCreatedResponse({ schema: esquemaOpenApi(atencionDetalleSchema) })
+  emitirCertificado(
+    @Param('id', idPipe) id: number,
+    @Body(new ZodValidationPipe(certificadoSchema)) datos: Certificado,
+  ): Promise<AtencionDetalle> {
+    return this.atenciones.emitirCertificado(id, datos);
   }
 }

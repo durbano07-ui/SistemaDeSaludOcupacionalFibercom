@@ -1,0 +1,66 @@
+import { Printer } from '@carbon/icons-react';
+import { Button, ComposedModal, ModalBody, ModalFooter, ModalHeader } from '@carbon/react';
+import type { ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+
+interface ModalImpresionProps {
+  titulo: string;
+  onCerrar: () => void;
+  /** Lo que se muestra mientras no hay documento (cargando, error, "no tiene…"). */
+  aviso?: ReactNode;
+  /** Documento con el formato FIBERCOM; null mientras no esté disponible. */
+  documento: ReactNode | null;
+  /** Nombre que el navegador propone al guardar como PDF. */
+  nombreArchivo?: string;
+}
+
+/**
+ * Modal con un documento listo para imprimir o guardar como PDF (desde el diálogo de impresión del
+ * navegador). Al imprimir solo sale la copia montada en `.smo-zona-impresion` (ver _medico.scss).
+ */
+export function ModalImpresion({
+  titulo,
+  onCerrar,
+  aviso,
+  documento,
+  nombreArchivo,
+}: ModalImpresionProps) {
+  const imprimir = () => {
+    // El navegador usa el título de la página como nombre del PDF
+    const tituloAnterior = document.title;
+    if (nombreArchivo) document.title = nombreArchivo;
+    window.print();
+    document.title = tituloAnterior;
+  };
+
+  return (
+    <ComposedModal
+      open
+      onClose={onCerrar}
+      size="lg"
+      className="smo-modal smo-modal--documento"
+      aria-label={titulo}
+    >
+      <ModalHeader title={titulo} closeModal={onCerrar} iconDescription="Cerrar" />
+      <ModalBody>
+        {documento ? <div className="smo-impresion">{documento}</div> : aviso}
+        {documento &&
+          createPortal(
+            // Copia que solo se ve al imprimir
+            <div className="smo-zona-impresion" aria-hidden="true">
+              {documento}
+            </div>,
+            document.body,
+          )}
+      </ModalBody>
+      <ModalFooter className="smo-modal__pie">
+        <Button kind="secondary" onClick={onCerrar}>
+          Cerrar
+        </Button>
+        <Button kind="primary" renderIcon={Printer} disabled={!documento} onClick={imprimir}>
+          Imprimir / Guardar PDF
+        </Button>
+      </ModalFooter>
+    </ComposedModal>
+  );
+}

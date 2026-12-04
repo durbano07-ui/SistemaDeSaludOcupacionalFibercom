@@ -45,12 +45,13 @@ export const filtrosMorbilidadSchema = filtrosBaseSchema
     path: ['trimestre'],
   });
 
-/** Los 4 reportes exportables. */
+/** Los 5 reportes exportables. */
 export const TIPOS_REPORTE = [
   'registro-mensual',
   'consolidado-anual',
   'informe-trimestral',
   'morbilidad',
+  'gestion',
 ] as const;
 export const tipoReporteSchema = z.enum(TIPOS_REPORTE, { error: 'Reporte desconocido' });
 export type TipoReporte = z.infer<typeof tipoReporteSchema>;

@@ -135,4 +135,31 @@ describe('Página Bases', () => {
       1,
     );
   });
+
+  it('la X y "Cancelar" cierran los modales sin guardar', async () => {
+    const usuario = userEvent.setup();
+    const { fetchSimulado } = abrirBases();
+
+    await usuario.click(await screen.findByRole('button', { name: 'Nueva base' }, CARGA));
+    let modal = await screen.findByRole('dialog', { name: 'Nueva base' });
+    await usuario.click(within(modal).getByRole('button', { name: 'Cerrar' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    await usuario.click(screen.getByRole('button', { name: 'Editar Guaranda' }));
+    modal = await screen.findByRole('dialog', { name: 'Editar base' });
+    await usuario.click(within(modal).getByRole('button', { name: 'Cancelar' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    await usuario.click(screen.getByRole('button', { name: 'Eliminar Guaranda' }));
+    modal = await screen.findByRole('dialog', { name: 'Eliminar base' });
+    await usuario.click(within(modal).getByRole('button', { name: 'Cerrar' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    // Ninguna escritura a la API de bases
+    expect(
+      fetchSimulado.mock.calls.filter(
+        ([url, init]) => String(url).includes('/bases') && init?.method !== undefined,
+      ),
+    ).toEqual([]);
+  });
 });

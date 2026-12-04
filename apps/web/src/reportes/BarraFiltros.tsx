@@ -13,7 +13,7 @@ interface BarraFiltrosProps {
   onAplicar: () => void;
   periodo: PeriodoReporte;
   anios: number[];
-  /** null: el reporte no se exporta (Estadísticas de gestión). */
+  /** null: el reporte no se exporta. */
   onExportar: ((formato: 'excel' | 'pdf') => void) | null;
   exportando: 'excel' | 'pdf' | null;
 }

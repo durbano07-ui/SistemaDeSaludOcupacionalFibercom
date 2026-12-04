@@ -8,6 +8,7 @@ import {
   type AdvertenciasAtencion,
   alertasSignosVitales,
   calcularFechaFin,
+  type Certificado,
   type CoincidenciaAlergia,
   coincidenciasAlergia,
   fechaLocal,
@@ -291,6 +292,72 @@ export async function registrarAtencion(
         { timeout: 15_000, maxWait: 10_000 },
       );
     } catch (error) {
+      if (intento < MAX_REINTENTOS && esChoqueReintentable(error)) continue;
+      throw error;
+    }
+  }
+}
+
+export interface CertificadoEmitido {
+  idCertificado: number;
+  codigo: string;
+  fechaFin: string;
+  idPaciente: number;
+  codigoAtencion: string;
+}
+
+/**
+ * Emite el certificado de reposo de una atención ya registrada que no lo tiene (uno por atención).
+ * Mismas reglas que al registrarla (RN-08: la API calcula la fecha de fin); además, el reposo no
+ * puede empezar antes del día de la atención. El código es de la serie del año en que se emite.
+ */
+export async function emitirCertificado(
+  prisma: PrismaClient,
+  idAtencion: number,
+  datos: Certificado,
+): Promise<CertificadoEmitido> {
+  const atencion = await prisma.atencion.findUnique({
+    where: { idAtencion },
+    select: { codigo: true, fecha: true, idUsuario: true },
+  });
+  if (!atencion) throw new NotFoundException('La atención no existe');
+  if (datos.fechaInicio < fechaLocal(atencion.fecha)) {
+    throw new BadRequestException('El reposo no puede empezar antes del día de la atención');
+  }
+  const fechaFin = calcularFechaFin(datos.fechaInicio, datos.dias);
+  const anio = Number(fechaLocal(new Date()).slice(0, 4));
+
+  for (let intento = 1; ; intento++) {
+    try {
+      return await prisma.$transaction(async (tx) => {
+        const existente = await tx.certificadoReposo.findUnique({
+          where: { idAtencion },
+          select: { idCertificado: true },
+        });
+        if (existente) throw new ConflictException('La atención ya tiene certificado');
+
+        const codigo = await siguienteCodigo(tx, 'certificado', anio);
+        const { idCertificado } = await tx.certificadoReposo.create({
+          data: {
+            idAtencion,
+            codigo,
+            dias: datos.dias,
+            fechaInicio: aFechaSql(datos.fechaInicio),
+            fechaFin: aFechaSql(fechaFin),
+          },
+          select: { idCertificado: true },
+        });
+        return {
+          idCertificado,
+          codigo,
+          fechaFin,
+          idPaciente: atencion.idUsuario,
+          codigoAtencion: atencion.codigo,
+        };
+      });
+    } catch (error) {
+      // Otro certificado tomó el mismo código, o la misma atención se emitió a la vez: al repetir,
+      // el segundo caso responde 409.
       if (intento < MAX_REINTENTOS && esChoqueReintentable(error)) continue;
       throw error;
     }

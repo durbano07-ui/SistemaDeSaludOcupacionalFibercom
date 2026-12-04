@@ -1,16 +1,5 @@
-import { Search as IconoBuscar } from '@carbon/icons-react';
-import {
-  Button,
-  InlineLoading,
-  InlineNotification,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-  TextInput,
-} from '@carbon/react';
+import { ChevronRight, Search as IconoBuscar } from '@carbon/icons-react';
+import { Button, InlineLoading, InlineNotification, TextInput } from '@carbon/react';
 import { useState } from 'react';
 
 import { useBusquedaPacientes, useRetardado } from '../lib/consultas-medico';
@@ -23,7 +12,7 @@ interface BuscadorPacientesProps {
   focoEnModal?: boolean;
 }
 
-/** Búsqueda de pacientes en vivo (desde 2 caracteres, 300 ms) con la tabla de resultados. */
+/** Búsqueda de pacientes en vivo (desde 2 caracteres, 300 ms) con la lista de resultados. */
 export function BuscadorPacientes({ id, onSeleccionar, focoEnModal }: BuscadorPacientesProps) {
   const [texto, setTexto] = useState('');
   const [inmediato, setInmediato] = useState<string | null>(null);
@@ -81,38 +70,30 @@ export function BuscadorPacientes({ id, onSeleccionar, focoEnModal }: BuscadorPa
       </div>
 
       {resultados.length > 0 && !escribiendo && escrito.length >= 2 && (
-        <div className="smo-tabla-desplazable">
-          <Table size="md" aria-label="Pacientes encontrados">
-            <TableHead>
-              <TableRow>
-                <TableHeader>Apellidos y nombres</TableHeader>
-                <TableHeader>Base</TableHeader>
-                <TableHeader>
-                  <span className="cds--visually-hidden">Acción</span>
-                </TableHeader>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {resultados.map((p) => (
-                <TableRow key={p.id}>
-                  <TableCell>
+        <div className="smo-resultados">
+          <div className="smo-resultados__cabecera" aria-hidden="true">
+            <span>Apellidos y nombres</span>
+            <span>Base</span>
+          </div>
+          {/* Cada fila es un botón: se abre el paciente con clic, Enter o espacio */}
+          <ul aria-label="Pacientes encontrados">
+            {resultados.map((p) => (
+              <li key={p.id}>
+                <button
+                  type="button"
+                  className="smo-resultados__fila"
+                  aria-label={`${p.apellidos} ${p.nombres}, base ${p.base}`}
+                  onClick={() => onSeleccionar(p.id)}
+                >
+                  <span>
                     {p.apellidos} {p.nombres}
-                  </TableCell>
-                  <TableCell>{p.base}</TableCell>
-                  <TableCell className="smo-celda-accion">
-                    <Button
-                      size="sm"
-                      kind="tertiary"
-                      aria-label={`Seleccionar a ${p.apellidos} ${p.nombres}`}
-                      onClick={() => onSeleccionar(p.id)}
-                    >
-                      Seleccionar
-                    </Button>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+                  </span>
+                  <span>{p.base}</span>
+                  <ChevronRight size={16} aria-hidden="true" />
+                </button>
+              </li>
+            ))}
+          </ul>
         </div>
       )}
     </>

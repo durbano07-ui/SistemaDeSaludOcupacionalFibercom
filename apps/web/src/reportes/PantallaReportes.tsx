@@ -59,7 +59,7 @@ const PESTANAS: DefinicionPestana[] = [
   {
     nombre: 'Estadísticas de gestión',
     periodo: 'anio',
-    exportable: null,
+    exportable: 'gestion',
     parametros: ({ anio, base, cargo }) => ({ anio, base, cargo }),
   },
 ];

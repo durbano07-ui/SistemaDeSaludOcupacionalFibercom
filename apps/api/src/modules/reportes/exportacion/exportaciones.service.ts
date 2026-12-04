@@ -16,12 +16,14 @@ import { ReportesService } from '../reportes.service.js';
 import { type Encabezado, fechaHora } from './comun.js';
 import {
   excelConsolidadoAnual,
+  excelGestion,
   excelInformeTrimestral,
   excelMorbilidad,
   excelRegistroMensual,
 } from './excel.js';
 import {
   htmlConsolidadoAnual,
+  htmlGestion,
   htmlInformeTrimestral,
   htmlMorbilidad,
   htmlRegistroMensual,
@@ -45,12 +47,13 @@ const TITULOS: Record<TipoReporte, string> = {
   'consolidado-anual': 'CONSOLIDADO ANUAL DE ATENCIONES',
   'informe-trimestral': 'INFORMES TRIMESTRALES DE INDICADORES SST',
   morbilidad: 'ESTADÍSTICAS Y MORBILIDAD',
+  gestion: 'ESTADÍSTICAS DE GESTIÓN',
 };
 
 const valida = <T>(pipe: ZodValidationPipe<never>, consulta: unknown) =>
   pipe.transform(consulta) as T;
 
-/** Exportación a Excel (ExcelJS) y PDF (Puppeteer) de los 4 reportes, con auditoría. */
+/** Exportación a Excel (ExcelJS) y PDF (Puppeteer) de los 5 reportes, con auditoría. */
 @Injectable()
 export class ExportacionesService {
   constructor(
@@ -60,23 +63,26 @@ export class ExportacionesService {
     private readonly auditoria: AuditoriaService,
   ) {}
 
-  /** "Base: Guaranda · Cargo: Todos" con los nombres de la base y el cargo filtrados. */
-  private async textoFiltros(base?: number, cargo?: number): Promise<string> {
+  /** Nombres de la base y el cargo filtrados ("Todas" / "Todos" sin filtro). */
+  private async nombresFiltros(
+    base?: number,
+    cargo?: number,
+  ): Promise<{ base: string; cargo: string }> {
     const [b, c] = await Promise.all([
       base ? this.prisma.base.findUnique({ where: { idBase: base } }) : null,
       cargo ? this.prisma.cargo.findUnique({ where: { idCargo: cargo } }) : null,
     ]);
     if (base && !b) throw new BadRequestException('La base no existe');
     if (cargo && !c) throw new BadRequestException('El cargo no existe');
-    return `Base: ${b?.nombre ?? 'Todas'} · Cargo: ${c?.nombre ?? 'Todos'}`;
+    return { base: b?.nombre ?? 'Todas', cargo: c?.nombre ?? 'Todos' };
   }
 
-  private async pie(idUsuario: number): Promise<string> {
+  private async responsable(idUsuario: number): Promise<string> {
     const u = await this.prisma.usuario.findUnique({
       where: { idUsuario },
       select: { nombres: true, apellidos: true },
     });
-    return `Generado el ${fechaHora(new Date())} por ${u ? `${u.nombres} ${u.apellidos}` : 'el sistema'}`;
+    return u ? `${u.nombres} ${u.apellidos}` : 'el sistema';
   }
 
   async exportar(
@@ -107,13 +113,25 @@ export class ExportacionesService {
     idUsuario: number,
   ): Promise<ArchivoExportado> {
     const extension = formato === 'excel' ? 'xlsx' : 'pdf';
-    const base = async (f: { anio: number; base?: number; cargo?: number }, periodo: string) =>
-      ({
+    const base = async (
+      f: { anio: number; base?: number; cargo?: number },
+      periodo: string,
+    ): Promise<Encabezado> => {
+      const [nombres, responsable] = await Promise.all([
+        this.nombresFiltros(f.base, f.cargo),
+        this.responsable(idUsuario),
+      ]);
+      const emitido = fechaHora(new Date());
+      return {
         titulo: TITULOS[tipo],
         periodo,
-        filtros: await this.textoFiltros(f.base, f.cargo),
-        pie: await this.pie(idUsuario),
-      }) satisfies Encabezado;
+        ...nombres,
+        filtros: `Base: ${nombres.base} · Cargo: ${nombres.cargo}`,
+        responsable,
+        emitido,
+        pie: `Generado el ${emitido} por ${responsable}`,
+      };
+    };
 
     const terminar = async (
       contenidoExcel: () => Promise<Buffer>,
@@ -200,6 +218,21 @@ export class ExportacionesService {
           () => excelMorbilidad(datos, e),
           () => htmlMorbilidad(datos, e),
           `reporte-morbilidad-${sufijo}`,
+          false,
+          e,
+        );
+      }
+      case 'gestion': {
+        const f = valida<{ anio: number; base?: number; cargo?: number }>(
+          new ZodValidationPipe(filtrosBaseSchema as never),
+          consulta,
+        );
+        const e = await base(f, `Año ${f.anio}`);
+        const datos = await this.reportes.gestion(f);
+        return terminar(
+          () => excelGestion(datos, e),
+          () => htmlGestion(datos, e),
+          `estadisticas-gestion-${f.anio}`,
           false,
           e,
         );

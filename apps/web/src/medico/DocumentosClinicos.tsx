@@ -4,7 +4,11 @@ import {
   edadDetallada,
   fechaEnLetras,
   fechaLocal,
+  type HistoriaDetalle,
+  NOMBRES_CONSUMO_ALCOHOL,
+  NOMBRES_CONSUMO_TABACO,
   numeroEnLetras,
+  type ResumenPaciente,
   type TipoEvento,
 } from '@smo/shared';
 
@@ -18,7 +22,8 @@ import {
   ZONA_HORARIA,
 } from '../lib/fecha';
 
-// Receta y certificado con el formato de los modelos de Modelo_Documentos/, con la identidad de FIBERCOM.
+// Receta, certificado e historia clínica: formatos de Modelo_Documentos/ con la identidad de
+// FIBERCOM.
 
 /** Tipo de contingencia del certificado según el tipo de evento de la atención. */
 const CONTINGENCIA: Record<TipoEvento, string> = {
@@ -341,6 +346,133 @@ export function Certificado({ detalle }: { detalle: AtencionDetalle }) {
         </p>
         <p>
           Certificado N°: {c.codigo} | {formatearFechaHora(new Date()).slice(0, 16)}
+        </p>
+      </footer>
+    </article>
+  );
+}
+
+// ========================================================= HISTORIA CLÍNICA
+
+interface HistoriaClinicaProps {
+  historia: HistoriaDetalle;
+  paciente: ResumenPaciente;
+  /** Quien genera el documento (firma). */
+  responsable: string;
+}
+
+/** Historia clínica: datos del paciente, antecedentes y hábitos. Cabecera como la de la receta. */
+export function HistoriaClinica({ historia: h, paciente: p, responsable }: HistoriaClinicaProps) {
+  const texto = (valor: string | null) => valor ?? 'No refiere';
+  const antecedentes: [string, string | null][] = [
+    ['Antecedentes personales', h.antecedentesPersonales],
+    ['Antecedentes quirúrgicos', h.antecedentesQuirurgicos],
+    ['Antecedentes familiares', h.antecedentesFamiliares],
+    ['Medicación habitual', h.medicacionHabitual],
+  ];
+  const habitos: [string, string | null][] = [
+    ['Tabaco', h.consumoTabaco && NOMBRES_CONSUMO_TABACO[h.consumoTabaco]],
+    ['Alcohol', h.consumoAlcohol && NOMBRES_CONSUMO_ALCOHOL[h.consumoAlcohol]],
+    ['Otras sustancias', h.otrasSustancias],
+    ['Actividad física', h.actividadFisica],
+  ];
+
+  return (
+    <article className="smo-receta smo-historia-doc" aria-label="Historia clínica">
+      <header className="smo-receta__cabecera">
+        <Logo tamano="documento" />
+        <span className="smo-receta__fecha">Apertura: {formatearDia(h.fechaApertura)}</span>
+        <h2 className="smo-receta__titulo">HISTORIA CLÍNICA</h2>
+        <p className="smo-receta__subtitulo">
+          {EMPRESA.area} · N° {h.numeroHistoria}
+        </p>
+      </header>
+
+      <section className="smo-receta__paciente" aria-label="Datos del paciente">
+        <h3>DATOS DEL PACIENTE</h3>
+        <dl>
+          <div className="smo-receta__dato smo-receta__dato--ancho">
+            <dt>Apellidos y nombres:</dt>
+            <dd>
+              {p.apellidos} {p.nombres}
+            </dd>
+          </div>
+          <div className="smo-receta__dato">
+            <dt>Cédula:</dt>
+            <dd>{p.cedula}</dd>
+          </div>
+          <div className="smo-receta__dato">
+            <dt>Edad:</dt>
+            <dd>{p.edad} años</dd>
+          </div>
+          <div className="smo-receta__dato">
+            <dt>Sexo:</dt>
+            <dd>{p.sexo === 'mujer' ? 'Femenino' : 'Masculino'}</dd>
+          </div>
+          <div className="smo-receta__dato">
+            <dt>Cargo:</dt>
+            <dd>{p.cargo}</dd>
+          </div>
+          <div className="smo-receta__dato">
+            <dt>Departamento:</dt>
+            <dd>{p.departamento}</dd>
+          </div>
+          <div className="smo-receta__dato">
+            <dt>Base:</dt>
+            <dd>{p.base}</dd>
+          </div>
+        </dl>
+      </section>
+
+      <section className="smo-receta__advertencias" aria-label="Alergias">
+        <h3>
+          <ErrorFilled size={16} aria-hidden="true" /> ALERGIAS
+        </h3>
+        <p>{h.alergias ?? 'No refiere alergias'}</p>
+      </section>
+
+      <section className="smo-historia-doc__seccion" aria-label="Antecedentes">
+        <h3>ANTECEDENTES</h3>
+        <dl>
+          {antecedentes.map(([etiqueta, valor]) => (
+            <div key={etiqueta}>
+              <dt>{etiqueta}</dt>
+              <dd>{texto(valor)}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+
+      <section className="smo-historia-doc__seccion" aria-label="Hábitos">
+        <h3>HÁBITOS</h3>
+        <dl className="smo-historia-doc__habitos">
+          {habitos.map(([etiqueta, valor]) => (
+            <div key={etiqueta}>
+              <dt>{etiqueta}</dt>
+              <dd>{texto(valor)}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+
+      <div className="smo-doc-firma">
+        <div className="smo-doc-firma__persona">
+          <div className="smo-doc-firma__linea" />
+          <span>{responsable}</span>
+          <span>{ESPECIALIDAD}</span>
+        </div>
+        <FirmaNoDigital />
+      </div>
+
+      <footer className="smo-receta__pie">
+        <p>
+          <strong>{datosEmpresa(p.base)}</strong> | Documento generado electrónicamente ·
+          Información confidencial del paciente
+        </p>
+        <p className="smo-receta__conserve">
+          Historia N° {h.numeroHistoria} · Última actualización:{' '}
+          {formatearFechaHora(h.actualizadoEn).slice(0, 16)} · Generado:{' '}
+          {formatearFechaHora(new Date()).slice(0, 16)}
         </p>
       </footer>
     </article>

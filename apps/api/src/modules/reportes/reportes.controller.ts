@@ -101,7 +101,8 @@ export class ReportesController {
   @Get(':tipo/:formato')
   @ApiOperation({
     summary: 'Exporta un reporte a Excel o PDF',
-    description: 'tipo: registro-mensual, consolidado-anual, informe-trimestral, morbilidad.',
+    description:
+      'tipo: registro-mensual, consolidado-anual, informe-trimestral, morbilidad, gestion.',
   })
   async exportar(
     @Param('tipo', zod(tipoReporteSchema)) tipo: TipoReporte,

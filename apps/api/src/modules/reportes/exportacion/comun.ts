@@ -4,13 +4,22 @@ import { fechaEcuador, HORAS_DETRAS_DE_UTC } from '../../../common/hora-ecuador.
 export interface Encabezado {
   titulo: string;
   periodo: string;
+  /** Nombres de la base y el cargo filtrados ("Todas", "Todos" sin filtro). */
+  base: string;
+  cargo: string;
   /** "Base: Todas · Cargo: Todos" */
   filtros: string;
+  /** Quién genera el reporte (firma del PDF). */
+  responsable: string;
+  /** dd/mm/aaaa hh:mm de la generación. */
+  emitido: string;
   /** "Generado el 26/11/2026 12:30 por Carlos Andrés Ficticio Médico" */
   pie: string;
 }
 
 export const SUBTITULO = 'FIBERCOM – Departamento de Seguridad y Salud Ocupacional';
+/** Pie de los documentos, como en la receta, el certificado y la historia clínica. */
+export const EMPRESA = 'FIBERCOM ECUADOR, Consultorio de Medicina Ocupacional';
 
 const dos = (n: number) => String(n).padStart(2, '0');
 

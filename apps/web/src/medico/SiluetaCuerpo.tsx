@@ -6,57 +6,108 @@ import type { KeyboardEvent } from 'react';
 // Silueta para el examen físico: se marcan una o varias partes del cuerpo y, por cada una, se
 // escribe la novedad encontrada (o se deja vacía). Vista frontal y posterior.
 
-type Forma =
-  | { tipo: 'elipse'; cx: number; cy: number; rx: number; ry: number }
-  | { tipo: 'rect'; x: number; y: number; w: number; h: number; r: number };
+/**
+ * Óvalo como trazo SVG (para que todas las partes sean `<path>`). Radios y banderas van separados
+ * por espacios: así `reflejar` solo mueve los puntos "x,y".
+ */
+const ovalo = (cx: number, cy: number, rx: number, ry: number) =>
+  `M${cx - rx},${cy} A${rx} ${ry} 0 1 0 ${cx + rx},${cy} A${rx} ${ry} 0 1 0 ${cx - rx},${cy}Z`;
 
-const elipse = (cx: number, cy: number, rx: number, ry: number): Forma => ({
-  tipo: 'elipse',
-  cx,
-  cy,
-  rx,
-  ry,
-});
-const rect = (x: number, y: number, w: number, h: number, r: number): Forma => ({
-  tipo: 'rect',
-  x,
-  y,
-  w,
-  h,
-  r,
-});
+/** Refleja un trazo de coordenadas absolutas (M, L, C, Q) respecto del eje central (x = 100). */
+const reflejar = (d: string) =>
+  d.replace(
+    /(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/g,
+    (_t, x: string, y: string) => `${200 - Number(x)},${y}`,
+  );
+
+// Lado izquierdo del dibujo; el derecho es su reflejo.
+const HOMBRO = 'M86,73 L76,82 L75,104 L53,104 C51,96 52,88 57,82 C62,77 72,74 86,73Z';
+const BRAZO = 'M53,104 L75,104 C73,121 71,137 70,152 L52,152 C50,137 51,121 53,106Z';
+const ANTEBRAZO = 'M52,152 L70,152 C69,172 67,190 64,209 L50,209 C48,190 49,172 52,152Z';
+const MANO = [
+  'M50,209 L64,209 C67,216 67,224 64,232 C62,238 58,241 55,241 C51,241 48,236 47,230 C46,223 47,215 50,210Z',
+  'M50,214 C46,216 44,220 45,225 C46,227 48,227 49,225Z',
+];
+const MUSLO = 'M75,214 L99,214 C99,240 98,264 97,290 L79,290 C77,264 75,240 75,214Z';
+const RODILLA = ovalo(88, 297, 10.5, 8.5);
+const PIERNA =
+  'M79,304 L97,304 C98,318 97,334 95,350 C94,362 93,372 92,378 L82,378 C80,370 79,360 79,350 C77,334 77,318 79,304Z';
+const PIE = 'M82,378 L92,378 C94,386 94,392 92,396 C88,400 80,400 76,397 C74,394 77,388 82,378Z';
+
+const CABEZA = [
+  ovalo(79, 35, 4, 7), // orejas
+  ovalo(121, 35, 4, 7),
+  'M100,8 C113,8 121,18 121,32 C121,46 113,60 100,61 C87,60 79,46 79,32 C79,18 87,8 100,8Z',
+];
+const CUELLO = 'M92,57 C93,63 92,68 90,73 L110,73 C108,68 107,63 108,57Z';
+const TRONCO_ALTO = 'M86,73 L114,73 L124,82 C124,100 123,120 121,137 L79,137 C77,120 76,100 76,82Z';
+const TRONCO_BAJO = 'M79,137 L121,137 C120,152 120,166 122,181 L78,181 C80,166 80,152 79,137Z';
+const CADERA =
+  'M78,181 L122,181 C125,192 126,204 125,214 L101,214 L100,207 L99,214 L75,214 C74,204 75,192 78,181Z';
 
 /**
- * Formas de una vista (viewBox 0 0 200 410). `izq`/`der` son las partes del lado izquierdo y
- * derecho del dibujo: de frente, el lado derecho del paciente queda a la izquierda del dibujo.
+ * Partes de una vista (viewBox 0 0 200 410), cada una con uno o más trazos. `izq`/`der` son las
+ * partes del lado izquierdo y derecho del dibujo: de frente, el lado derecho del paciente queda a
+ * la izquierda del dibujo.
  */
-function formasVista(vista: 'frontal' | 'posterior'): [ParteCuerpo, Forma][] {
+function formasVista(vista: 'frontal' | 'posterior'): [ParteCuerpo, string[]][] {
   const frente = vista === 'frontal';
   const izq = (derecha: ParteCuerpo, izquierda: ParteCuerpo) => (frente ? derecha : izquierda);
   const der = (derecha: ParteCuerpo, izquierda: ParteCuerpo) => (frente ? izquierda : derecha);
-  return [
-    ['cabeza', elipse(100, 32, 22, 27)],
-    ['cuello', rect(90, 57, 20, 15, 4)],
-    [izq('hombro_derecho', 'hombro_izquierdo'), rect(50, 72, 26, 22, 10)],
-    [der('hombro_derecho', 'hombro_izquierdo'), rect(124, 72, 26, 22, 10)],
-    [frente ? 'torax' : 'espalda_alta', rect(78, 72, 44, 64, 8)],
-    [frente ? 'abdomen' : 'espalda_baja', rect(78, 138, 44, 46, 6)],
-    [frente ? 'pelvis' : 'gluteos', rect(76, 186, 48, 30, 9)],
-    [izq('brazo_derecho', 'brazo_izquierdo'), rect(50, 96, 22, 56, 10)],
-    [der('brazo_derecho', 'brazo_izquierdo'), rect(128, 96, 22, 56, 10)],
-    [izq('antebrazo_derecho', 'antebrazo_izquierdo'), rect(46, 154, 21, 56, 10)],
-    [der('antebrazo_derecho', 'antebrazo_izquierdo'), rect(133, 154, 21, 56, 10)],
-    [izq('mano_derecha', 'mano_izquierda'), elipse(55, 224, 11, 13)],
-    [der('mano_derecha', 'mano_izquierda'), elipse(145, 224, 11, 13)],
-    [izq('muslo_derecho', 'muslo_izquierdo'), rect(76, 218, 23, 70, 11)],
-    [der('muslo_derecho', 'muslo_izquierdo'), rect(101, 218, 23, 70, 11)],
-    [izq('rodilla_derecha', 'rodilla_izquierda'), elipse(87, 299, 12, 10)],
-    [der('rodilla_derecha', 'rodilla_izquierda'), elipse(113, 299, 12, 10)],
-    [izq('pierna_derecha', 'pierna_izquierda'), rect(77, 310, 20, 68, 9)],
-    [der('pierna_derecha', 'pierna_izquierda'), rect(103, 310, 20, 68, 9)],
-    [izq('pie_derecho', 'pie_izquierdo'), elipse(85, 391, 13, 8)],
-    [der('pie_derecho', 'pie_izquierdo'), elipse(115, 391, 13, 8)],
+  const par = (
+    derecha: ParteCuerpo,
+    izquierda: ParteCuerpo,
+    trazos: string[],
+  ): [ParteCuerpo, string[]][] => [
+    [izq(derecha, izquierda), trazos],
+    [der(derecha, izquierda), trazos.map(reflejar)],
   ];
+  return [
+    ['cabeza', CABEZA],
+    ['cuello', [CUELLO]],
+    ...par('hombro_derecho', 'hombro_izquierdo', [HOMBRO]),
+    [frente ? 'torax' : 'espalda_alta', [TRONCO_ALTO]],
+    [frente ? 'abdomen' : 'espalda_baja', [TRONCO_BAJO]],
+    [frente ? 'pelvis' : 'gluteos', [CADERA]],
+    ...par('brazo_derecho', 'brazo_izquierdo', [BRAZO]),
+    ...par('antebrazo_derecho', 'antebrazo_izquierdo', [ANTEBRAZO]),
+    ...par('mano_derecha', 'mano_izquierda', MANO),
+    ...par('muslo_derecho', 'muslo_izquierdo', [MUSLO]),
+    ...par('rodilla_derecha', 'rodilla_izquierda', [RODILLA]),
+    ...par('pierna_derecha', 'pierna_izquierda', [PIERNA]),
+    ...par('pie_derecho', 'pie_izquierdo', [PIE]),
+  ];
+}
+
+/** Rasgos que solo decoran (no se pueden tocar): cabello, rostro, ombligo, columna. */
+function Rasgos({ vista }: { vista: 'frontal' | 'posterior' }) {
+  if (vista === 'posterior') {
+    return (
+      <g className="smo-silueta__rasgos" aria-hidden="true">
+        <path
+          className="smo-silueta__cabello"
+          d="M79,34 C79,15 88,7 100,7 C112,7 121,15 121,34 C121,44 118,50 114,55 C108,52 92,52 86,55 C82,50 79,44 79,34Z"
+        />
+        <path d="M100,78 L100,176" />
+        <path d="M84,98 Q90,94 95,100 M116,98 Q110,94 105,100" />
+      </g>
+    );
+  }
+  return (
+    <g className="smo-silueta__rasgos" aria-hidden="true">
+      <path
+        className="smo-silueta__cabello"
+        d="M79,31 C78,15 88,7 100,7 C112,7 122,15 121,31 C117,22 110,17 100,18 C93,18 86,21 79,31Z"
+      />
+      <path d="M87,27 Q91,25 95,27 M105,27 Q109,25 113,27" />
+      <ellipse className="smo-silueta__ojo" cx="91" cy="33" rx="2.2" ry="1.6" />
+      <ellipse className="smo-silueta__ojo" cx="109" cy="33" rx="2.2" ry="1.6" />
+      <path d="M100,35 L98,42 Q100,44 102,42" />
+      <path d="M94,49 Q100,53 106,49" />
+      <path d="M88,86 Q94,90 100,88 Q106,90 112,86" />
+      <circle className="smo-silueta__ojo" cx="100" cy="166" r="1.3" />
+    </g>
+  );
 }
 
 const NOMBRES = Object.fromEntries(PARTES_CUERPO.map((p) => [p.id, p.nombre])) as Record<
@@ -90,41 +141,24 @@ export function SiluetaCuerpo({ valor, onCambiar }: SiluetaCuerpoProps) {
   const vista = (nombre: 'frontal' | 'posterior') => (
     <figure className="smo-silueta__vista">
       <svg viewBox="0 0 200 410" role="group" aria-label={`Vista ${nombre}`}>
-        {formasVista(nombre).map(([parte, forma]) => {
-          const propiedades = {
-            className: `smo-silueta__parte${marcada(parte) ? ' smo-silueta__parte--marcada' : ''}`,
-            role: 'checkbox',
-            'aria-checked': marcada(parte),
-            'aria-label': `${NOMBRES[parte]} (vista ${nombre})`,
-            tabIndex: 0,
-            onClick: () => alternar(parte),
-            onKeyDown: teclado(parte),
-          };
-          return forma.tipo === 'elipse' ? (
-            <ellipse
-              key={parte}
-              cx={forma.cx}
-              cy={forma.cy}
-              rx={forma.rx}
-              ry={forma.ry}
-              {...propiedades}
-            >
-              <title>{NOMBRES[parte]}</title>
-            </ellipse>
-          ) : (
-            <rect
-              key={parte}
-              x={forma.x}
-              y={forma.y}
-              width={forma.w}
-              height={forma.h}
-              rx={forma.r}
-              {...propiedades}
-            >
-              <title>{NOMBRES[parte]}</title>
-            </rect>
-          );
-        })}
+        {formasVista(nombre).map(([parte, trazos]) => (
+          <g
+            key={parte}
+            className={`smo-silueta__parte${marcada(parte) ? ' smo-silueta__parte--marcada' : ''}`}
+            role="checkbox"
+            aria-checked={marcada(parte)}
+            aria-label={`${NOMBRES[parte]} (vista ${nombre})`}
+            tabIndex={0}
+            onClick={() => alternar(parte)}
+            onKeyDown={teclado(parte)}
+          >
+            <title>{NOMBRES[parte]}</title>
+            {trazos.map((d) => (
+              <path key={d} d={d} />
+            ))}
+          </g>
+        ))}
+        <Rasgos vista={nombre} />
       </svg>
       <figcaption>{nombre === 'frontal' ? 'Frente' : 'Espalda'}</figcaption>
     </figure>

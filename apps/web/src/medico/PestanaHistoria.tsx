@@ -1,4 +1,4 @@
-import { Edit } from '@carbon/icons-react';
+import { Edit, View } from '@carbon/icons-react';
 import {
   Button,
   InlineLoading,
@@ -17,14 +17,17 @@ import {
   MAX_TEXTO_HISTORIA,
   NOMBRES_CONSUMO_ALCOHOL,
   NOMBRES_CONSUMO_TABACO,
+  type ResumenPaciente,
 } from '@smo/shared';
 import { useState } from 'react';
 
-import { usePermiso } from '../auth/useAuth';
+import { useAuth, usePermiso } from '../auth/useAuth';
 import { ErrorApi } from '../lib/api';
 import { useGuardarHistoria, useHistoria } from '../lib/consultas-medico';
 import { formatearDia } from '../lib/fecha';
 import { useFormulario } from '../lib/formulario';
+import { HistoriaClinica } from './DocumentosClinicos';
+import { ModalImpresion } from './ModalImpresion';
 
 // Pestaña "Historia clínica": antecedentes y hábitos del paciente. Una historia por paciente;
 // se abre una vez y luego se edita. Abrir y editar requieren el permiso historia_clinica.
@@ -40,10 +43,13 @@ const TEXTOS = [
 
 const SIN_REGISTRAR = 'Sin registrar';
 
-export function PestanaHistoria({ idPaciente }: { idPaciente: number }) {
+export function PestanaHistoria({ paciente }: { paciente: ResumenPaciente }) {
+  const idPaciente = paciente.id;
   const puedeEditar = usePermiso('historia_clinica');
+  const usuario = useAuth().usuario;
   const consulta = useHistoria(idPaciente);
   const [editando, setEditando] = useState(false);
+  const [viendo, setViendo] = useState(false);
 
   if (consulta.isPending) return <InlineLoading description="Cargando historia clínica…" />;
   if (consulta.isError) {
@@ -103,11 +109,16 @@ export function PestanaHistoria({ idPaciente }: { idPaciente: number }) {
             Abierta el {formatearDia(historia.fechaApertura)}
           </p>
         </div>
-        {puedeEditar && (
-          <Button kind="tertiary" size="md" renderIcon={Edit} onClick={() => setEditando(true)}>
-            Editar
+        <div className="smo-historia__acciones">
+          <Button kind="tertiary" size="md" renderIcon={View} onClick={() => setViendo(true)}>
+            Ver historia clínica
           </Button>
-        )}
+          {puedeEditar && (
+            <Button kind="tertiary" size="md" renderIcon={Edit} onClick={() => setEditando(true)}>
+              Editar
+            </Button>
+          )}
+        </div>
       </header>
       <dl className="smo-historia__datos">
         {datos.map(([etiqueta, valor]) => (
@@ -117,6 +128,21 @@ export function PestanaHistoria({ idPaciente }: { idPaciente: number }) {
           </div>
         ))}
       </dl>
+
+      {viendo && (
+        <ModalImpresion
+          titulo="Historia clínica"
+          onCerrar={() => setViendo(false)}
+          nombreArchivo={`Historia clínica ${historia.numeroHistoria} - ${paciente.apellidos} ${paciente.nombres}`}
+          documento={
+            <HistoriaClinica
+              historia={historia}
+              paciente={paciente}
+              responsable={usuario ? `${usuario.nombres} ${usuario.apellidos}` : ''}
+            />
+          }
+        />
+      )}
     </div>
   );
 }

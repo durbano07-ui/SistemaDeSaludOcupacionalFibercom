@@ -127,7 +127,7 @@ export function PantallaMedico() {
                   />
                 </TabPanel>
                 <TabPanel>
-                  <PestanaHistoria key={paciente.id} idPaciente={paciente.id} />
+                  <PestanaHistoria key={paciente.id} paciente={paciente} />
                 </TabPanel>
                 <TabPanel>
                   <ProximoModulo />

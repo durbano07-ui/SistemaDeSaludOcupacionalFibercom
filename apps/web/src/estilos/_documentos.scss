@@ -402,6 +402,39 @@ $gris-texto: #525252;
   }
 }
 
+// -------------------------------------------------------- historia clínica
+// Cabecera, datos del paciente, alergias y pie: los mismos bloques de la receta.
+.smo-historia-doc {
+  &__seccion {
+    h3 {
+      margin-block-end: 0.75rem;
+      padding-block-end: 0.375rem;
+      border-block-end: 2px solid var(--smo-rojo);
+      font-size: 0.8125rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+    }
+
+    dl {
+      display: grid;
+      gap: 0.75rem;
+    }
+
+    dt {
+      font-size: 0.75rem;
+      font-weight: 700;
+    }
+
+    dd {
+      white-space: pre-line; // respeta los saltos de línea que escribe el médico
+    }
+  }
+
+  dl.smo-historia-doc__habitos {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 // Al imprimir, más compacto para que cada documento quepa en una hoja A4
 @media print {
   .smo-receta,

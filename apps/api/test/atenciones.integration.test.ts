@@ -327,6 +327,49 @@ describe('Atenciones médicas (integración)', () => {
     });
   });
 
+  it('emite después el certificado de una atención que no lo tenía (uno solo por atención)', async () => {
+    const idPaciente = await pacienteNuevo(prisma);
+    const creada = atencionRegistradaSchema.parse(
+      (await registrar(atencion(idPaciente)).expect(201)).body,
+    );
+    expect(creada.codigoCertificado).toBeNull();
+    const hoy = fechaLocal(new Date());
+    const emitir = (cuerpo: object, tokenAcceso = tokenMedico) =>
+      http()
+        .post(`/api/v1/atenciones/${creada.id}/certificado`)
+        .set('Authorization', `Bearer ${tokenAcceso}`)
+        .send(cuerpo);
+
+    // Validaciones: días 1–365 y el reposo no empieza antes de la atención
+    await emitir({ dias: 0, fechaInicio: hoy }).expect(400);
+    const antes = await emitir({ dias: 2, fechaInicio: '2020-01-01' }).expect(400);
+    expect(antes.body.detail).toBe('El reposo no puede empezar antes del día de la atención');
+    await emitir({ dias: 2, fechaInicio: hoy }, tokenApoyo).expect(403);
+
+    const detalle = atencionDetalleSchema.parse(
+      (await emitir({ dias: 3, fechaInicio: hoy }).expect(201)).body,
+    );
+    expect(detalle.certificado).toMatchObject({ dias: 3, fechaInicio: hoy });
+    expect(detalle.certificado?.codigo).toMatch(/^CER-\d{4}-\d{4,}$/);
+
+    const repetido = await emitir({ dias: 1, fechaInicio: hoy }).expect(409);
+    expect(repetido.body.detail).toBe('La atención ya tiene certificado');
+    expect(await prisma.certificadoReposo.count({ where: { idAtencion: creada.id } })).toBe(1);
+
+    expect(
+      await prisma.auditoria.findFirst({
+        where: { entidad: 'certificado_reposo', idPaciente },
+        orderBy: { idAuditoria: 'desc' },
+      }),
+    ).toMatchObject({ accion: 'crear', idUsuario: idMedico });
+
+    await http()
+      .post('/api/v1/atenciones/999999999/certificado')
+      .set('Authorization', `Bearer ${tokenMedico}`)
+      .send({ dias: 1, fechaInicio: hoy })
+      .expect(404);
+  });
+
   it('búsqueda de pacientes (varias palabras, sin tildes), resumen, mes e historial paginado', async () => {
     const apellido = `Pérez${Date.now() % 100000}`;
     const idPaciente = await pacienteNuevo(prisma, {

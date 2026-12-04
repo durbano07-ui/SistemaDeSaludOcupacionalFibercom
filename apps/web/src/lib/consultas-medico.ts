@@ -1,8 +1,10 @@
 import {
+  type AtencionDetalle,
   atencionDetalleSchema,
   atencionesDelMesSchema,
   type AtencionRegistrada,
   atencionRegistradaSchema,
+  type Certificado,
   type HistoriaDatos,
   type HistoriaDetalle,
   historiaDetalleSchema,
@@ -116,6 +118,22 @@ export function useRegistrarAtencion(idPaciente: number) {
     mutationFn: (datos: NuevaAtencion): Promise<AtencionRegistrada> =>
       enviar('/atenciones', atencionRegistradaSchema, datos),
     onSuccess: () => cliente.invalidateQueries({ queryKey: claves.paciente(idPaciente) }),
+  });
+}
+
+/**
+ * Emite el certificado de una atención ya registrada. Deja el detalle en la caché y refresca las
+ * tablas del paciente (que muestran si la atención tiene certificado).
+ */
+export function useEmitirCertificado(idAtencion: number) {
+  const cliente = useQueryClient();
+  return useMutation({
+    mutationFn: (datos: Certificado): Promise<AtencionDetalle> =>
+      enviar(`/atenciones/${idAtencion}/certificado`, atencionDetalleSchema, datos),
+    onSuccess: (detalle) => {
+      cliente.setQueryData(claves.atencion(idAtencion), detalle);
+      return cliente.invalidateQueries({ queryKey: claves.paciente(detalle.paciente.id) });
+    },
   });
 }
 

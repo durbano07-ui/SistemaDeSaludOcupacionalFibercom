@@ -1,10 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import type { AtencionDetalle, AtencionRegistrada, NuevaAtencion } from '@smo/shared';
+import type { AtencionDetalle, AtencionRegistrada, Certificado, NuevaAtencion } from '@smo/shared';
 
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
 import { ConsultasAtencionesService } from './consultas-atenciones.service.js';
-import { registrarAtencion } from './registro-atencion.js';
+import { emitirCertificado, registrarAtencion } from './registro-atencion.js';
 
 const MODULO = 'atenciones';
 
@@ -56,5 +56,26 @@ export class AtencionesService {
       descripcion: `Ver atención ${detalle.codigo}`,
     });
     return detalle;
+  }
+
+  /** Emite el certificado de una atención que no lo tiene y devuelve el detalle actualizado. */
+  async emitirCertificado(idAtencion: number, datos: Certificado): Promise<AtencionDetalle> {
+    const emitido = await emitirCertificado(this.prisma, idAtencion, datos);
+    await this.auditoria.registrar({
+      accion: 'crear',
+      modulo: MODULO,
+      entidad: 'certificado_reposo',
+      idEntidad: emitido.idCertificado,
+      idPaciente: emitido.idPaciente,
+      descripcion: `Emitir certificado ${emitido.codigo} de la atención ${emitido.codigoAtencion}`,
+      valorNuevo: {
+        codigo: emitido.codigo,
+        idAtencion,
+        dias: datos.dias,
+        fechaInicio: datos.fechaInicio,
+        fechaFin: emitido.fechaFin,
+      },
+    });
+    return this.consultas.detalle(idAtencion);
   }
 }

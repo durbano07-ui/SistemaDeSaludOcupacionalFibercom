@@ -364,6 +364,32 @@ describe('Reportes (integración)', () => {
     expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
   }, 60_000);
 
+  it('estadísticas de gestión también se exportan a PDF y a Excel', async () => {
+    const pdf = await obtener(`/reportes/gestion/pdf?anio=2025&base=${baseA}`)
+      .buffer(true)
+      .parse(binario)
+      .expect(200)
+      .expect('Content-Type', 'application/pdf')
+      .expect('Content-Disposition', /estadisticas-gestion-2025\.pdf/);
+    expect((pdf.body as Buffer).subarray(0, 5).toString()).toBe('%PDF-');
+
+    const excel = await obtener(`/reportes/gestion/excel?anio=2025&base=${baseA}`)
+      .buffer(true)
+      .parse(binario)
+      .expect(200);
+    const libro = new ExcelJS.Workbook();
+    await libro.xlsx.load(excel.body as Parameters<typeof libro.xlsx.load>[0]);
+    const hoja = libro.worksheets[0]!;
+    expect(hoja.getCell('A1').value).toBe('ESTADÍSTICAS DE GESTIÓN');
+    const filas = hoja.getSheetValues().filter(Boolean) as unknown[][];
+    // Mismo total que el consolidado de la base A en 2025
+    expect(filas.find((f) => f[1] === 'TOTAL DE ATENCIONES')!.slice(1, 3)).toEqual([
+      'TOTAL DE ATENCIONES',
+      5,
+    ]);
+    expect(filas.some((f) => f[1] === 'Por cargo')).toBe(true);
+  }, 60_000);
+
   it('metas SST: sin permiso → 403; con permiso se actualiza y queda en auditoría', async () => {
     const cuerpo = { texto: '< 20%', tipo: 'porcentaje_maximo', limite: 20 };
     await http()

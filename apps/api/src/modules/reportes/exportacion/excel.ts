@@ -1,5 +1,6 @@
 import {
   type ConsolidadoAnual,
+  type Gestion,
   type InformeTrimestral,
   type Morbilidad,
   NOMBRES_INDICADOR_SST,
@@ -267,6 +268,62 @@ export async function excelMorbilidad(datos: Morbilidad, e: Encabezado): Promise
   if (datos.filas.length === 0) filaDatos(hoja, ['', '', 'Sin atenciones en el período', '', '']);
   filaDatos(hoja, ['', '', 'TOTAL ATENCIONES PRIMERAS', datos.totalPrimeras, ''], true);
   anchos(hoja, [6, 14, 60, 12, 12]);
+  pie(hoja, e);
+  return aBuffer(libro);
+}
+
+// ----------------------------------------------------------------- gestión
+
+/** Estadísticas de gestión: cada gráfico de la pantalla como una tabla, una debajo de otra. */
+export async function excelGestion(datos: Gestion, e: Encabezado): Promise<Buffer> {
+  const libro = nuevoLibro();
+  const hoja = libro.addWorksheet('Gestión', {
+    pageSetup: {
+      orientation: 'portrait',
+      paperSize: 9,
+      fitToPage: true,
+      fitToWidth: 1,
+      fitToHeight: 0,
+    },
+  });
+  cabecera(hoja, e, 3);
+  const porcentaje = (n: number) => (datos.total ? n / datos.total : null);
+
+  const seccion = (titulo: string, encabezados: string[], filas: ExcelJS.CellValue[][]) => {
+    hoja.addRow([titulo]).getCell(1).font = { bold: true, size: 12 };
+    filaEncabezados(hoja, encabezados);
+    if (filas.length === 0) filaDatos(hoja, ['Sin atenciones en el período', '', '']);
+    for (const valores of filas) {
+      const fila = filaDatos(hoja, valores);
+      const celdaPorcentaje = fila.getCell(3);
+      if (typeof celdaPorcentaje.value === 'number') celdaPorcentaje.numFmt = FORMATO_PORCENTAJE;
+    }
+    hoja.addRow([]);
+  };
+  const conteo = (lista: { nombre: string; total: number }[]) =>
+    lista.map((x) => [x.nombre, x.total, porcentaje(x.total)]);
+
+  filaDatos(hoja, ['TOTAL DE ATENCIONES', datos.total, ''], true);
+  hoja.addRow([]);
+  seccion(
+    'Por tipo de evento',
+    ['Tipo de evento', 'Atenciones', '% del total'],
+    conteo(datos.porTipoEvento),
+  );
+  seccion(
+    'Por tipo de atención',
+    ['Tipo de atención', 'Atenciones', '% del total'],
+    conteo(datos.porTipoAtencion),
+  );
+  seccion('Atenciones por mes', ['Mes', 'Atenciones', '% del total'], conteo(datos.porMes));
+  seccion(
+    'Top 5 diagnósticos CIE-10 (atenciones primeras)',
+    ['Diagnóstico', 'Casos', ''],
+    datos.topCie10.map((c) => [`${c.codigo} ${c.descripcion}`, c.casos, '']),
+  );
+  seccion('Por base', ['Base', 'Atenciones', '% del total'], conteo(datos.porBase));
+  seccion('Por cargo', ['Cargo', 'Atenciones', '% del total'], conteo(datos.porCargo));
+  anchos(hoja, [50, 14, 14]);
   pie(hoja, e);
   return aBuffer(libro);
 }

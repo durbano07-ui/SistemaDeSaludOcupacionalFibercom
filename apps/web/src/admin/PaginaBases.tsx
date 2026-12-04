@@ -265,7 +265,12 @@ function ModalBase({ base, onCerrar, onGuardada }: ModalBaseProps) {
       onClose={onCerrar}
     >
       <form noValidate onSubmit={(e) => void enviar(e)}>
-        <ModalHeader title={base ? 'Editar base' : 'Nueva base'} iconDescription="Cerrar" />
+        {/* Dentro del <form> Carbon no conecta la X sola: se le pasa closeModal */}
+        <ModalHeader
+          title={base ? 'Editar base' : 'Nueva base'}
+          iconDescription="Cerrar"
+          closeModal={onCerrar}
+        />
         <ModalBody>
           {errorGeneral && (
             <InlineNotification
@@ -322,7 +327,7 @@ function ModalEliminar({ base, onCerrar, onEliminada }: ModalEliminarProps) {
       aria-label="Eliminar base"
       onClose={onCerrar}
     >
-      <ModalHeader title="Eliminar base" iconDescription="Cerrar" />
+      <ModalHeader title="Eliminar base" iconDescription="Cerrar" closeModal={onCerrar} />
       <ModalBody>
         <p>
           ¿Eliminar la base <strong>{base.nombre}</strong>? Esta acción no se puede deshacer.

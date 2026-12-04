@@ -1,4 +1,9 @@
-import type { AtencionListada, HistoriaDetalle, ResumenPaciente } from '@smo/shared';
+import type {
+  AtencionDetalle,
+  AtencionListada,
+  HistoriaDetalle,
+  ResumenPaciente,
+} from '@smo/shared';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -135,15 +140,14 @@ describe('Búsqueda y tarjeta del paciente', () => {
     expect(screen.getByText('Escribe al menos 2 caracteres para buscar.')).toBeInTheDocument();
     await usuario.type(campo, 'him');
 
-    const tabla = await screen.findByRole('table', { name: 'Pacientes encontrados' });
-    expect(
-      within(tabla)
-        .getAllByRole('columnheader')
-        .map((c) => c.textContent),
-    ).toEqual(['Apellidos y nombres', 'Base', 'Acción']);
-    // La cédula no se muestra en la tabla
-    expect(within(tabla).queryByText('0250010015')).not.toBeInTheDocument();
-    await usuario.click(within(tabla).getByRole('button', { name: /Seleccionar a Chimbo/ }));
+    const lista = await screen.findByRole('list', { name: 'Pacientes encontrados' });
+    // Sin botón "Seleccionar": toda la fila es el botón
+    expect(within(lista).queryByText('Seleccionar')).not.toBeInTheDocument();
+    // La cédula no se muestra en los resultados
+    expect(within(lista).queryByText('0250010015')).not.toBeInTheDocument();
+    await usuario.click(
+      within(lista).getByRole('button', { name: 'Chimbo Guamán Luis Alberto, base Guaranda' }),
+    );
 
     const tarjeta = await screen.findByRole('region', { name: 'Paciente seleccionado' });
     expect(within(tarjeta).getByText('Chimbo Guamán Luis Alberto')).toBeInTheDocument();
@@ -579,6 +583,68 @@ describe('Modal Nueva atención', () => {
   });
 });
 
+/** Detalle de la atención 2 (subsecuente, con receta y sin certificado). */
+function detalleAtencion(): AtencionDetalle {
+  return {
+    id: 2,
+    codigo: 'ATE-2026-0002',
+    fecha: '2026-11-12T14:00:00.000Z',
+    tipoAtencion: 'subsecuente',
+    tipoEvento: 'enfermedad_comun',
+    ocurrioEnTrabajo: null,
+    observaciones: null,
+    proximaCita: '2026-11-19',
+    diagnostico: { codigo: 'M54.5', descripcion: 'Lumbago no especificado' },
+    diagnosticosAdicionales: [{ codigo: 'R51', descripcion: 'Cefalea' }],
+    paciente: {
+      id: 5,
+      apellidos: 'Chimbo Guamán',
+      nombres: 'Luis Alberto',
+      cedula: '0250010015',
+      edad: 40,
+      fechaNacimiento: '1986-04-19',
+      sexo: 'hombre',
+      cargo: 'Técnico instalador',
+      departamento: 'Operaciones técnicas',
+      base: 'Guaranda',
+      alergias: null,
+      numeroHistoria: null,
+    },
+    medico: { nombres: 'Carlos', apellidos: 'Médico', cedula: '0200000016', codigoMedico: null },
+    evolucion: {
+      codigo: 'EVO-2',
+      motivo: 'DOLOR LUMBAR',
+      enfermedadActual: 'Tres días de dolor al cargar equipos',
+      presionSistolica: 120,
+      presionDiastolica: 80,
+      frecuenciaCardiaca: 72,
+      frecuenciaRespiratoria: null,
+      saturacionO2: null,
+      temperatura: 36.5,
+      examenFisico: null,
+      tratamiento: 'Paracetamol 500 mg',
+    },
+    receta: {
+      advertencias: null,
+      recomendaciones: 'Reposo relativo',
+      signosAlarma: null,
+      medicamentos: [
+        {
+          nombre: 'Paracetamol 500 mg',
+          presentacion: null,
+          concentracion: null,
+          cantidad: 10,
+          dosis: '1 tableta',
+          frecuencia: 'cada 8 horas',
+          duracion: '3 días',
+          indicaciones: null,
+        },
+      ],
+    },
+    certificado: null,
+  };
+}
+
 describe('Pestaña Consultas anteriores', () => {
   it('pagina de 10 en 10 con "1–10 de 12" y Anterior/Siguiente', async () => {
     const usuario = userEvent.setup();
@@ -597,9 +663,9 @@ describe('Pestaña Consultas anteriores', () => {
       within(tabla)
         .getAllByRole('columnheader')
         .map((c) => c.textContent),
-    ).toEqual(['Paciente', 'Cédula', 'Fecha', 'Motivo', 'Diagnóstico', 'Receta', 'Certificado']);
+    ).toEqual(['Paciente', 'Cédula', 'Fecha', 'Motivo', 'Diagnóstico', 'Atención']);
     expect(within(tabla).getAllByRole('row')).toHaveLength(11);
-    expect(within(tabla).queryByRole('button')).not.toBeInTheDocument();
+    expect(within(tabla).getAllByRole('link', { name: /^Ver atención/ })).toHaveLength(10);
     const paginacion = screen.getByRole('navigation', {
       name: 'Paginación de consultas anteriores',
     });
@@ -616,6 +682,110 @@ describe('Pestaña Consultas anteriores', () => {
     expect(within(paginacion).getByRole('button', { name: 'Anterior' })).toBeEnabled();
     // Solo la fecha (sin hora)
     expect(screen.getByText('12/11/2026')).toBeInTheDocument();
+  });
+  it('"Ver atención" muestra lo registrado y abre la receta desde ahí', async () => {
+    const usuario = userEvent.setup();
+    const detalle = detalleAtencion();
+    abrirPaciente(resumen(), {
+      '/api/v1/pacientes/5/atenciones/historial?pagina=1&tamano=10': () =>
+        Response.json({ pagina: 1, tamano: 10, total: 1, atenciones: [atencionListada(2)] }),
+      '/api/v1/atenciones/2': () => Response.json(detalle),
+    });
+
+    await usuario.click(await screen.findByRole('tab', { name: 'Consultas anteriores' }));
+    await usuario.click(await screen.findByRole('link', { name: 'Ver atención ATE-2026-0002' }));
+
+    const modal = await screen.findByRole('dialog', { name: 'Detalle de la atención' });
+    expect(await within(modal).findByText('DOLOR LUMBAR')).toBeInTheDocument();
+    expect(modal).toHaveTextContent('Subsecuente');
+    expect(modal).toHaveTextContent('120/80 mmHg');
+    expect(modal).toHaveTextContent('36.5 °C');
+    // Lo que no se tomó no aparece
+    expect(modal).not.toHaveTextContent('Frecuencia respiratoria');
+    expect(modal).toHaveTextContent('Lumbago no especificado (principal)');
+    expect(modal).toHaveTextContent('Reposo relativo');
+    expect(within(modal).queryByRole('region', { name: 'Certificado de reposo' })).toBeNull();
+    expect(within(modal).queryByRole('button', { name: 'Ver certificado' })).toBeNull();
+
+    // La receta se abre desde el detalle y, al cerrarla, se vuelve al detalle
+    await usuario.click(within(modal).getByRole('button', { name: 'Ver receta' }));
+    const receta = await screen.findByRole('dialog', { name: 'Receta médica' });
+    await usuario.click(within(receta).getAllByRole('button', { name: 'Cerrar' })[0]!);
+    expect(
+      await screen.findByRole('dialog', { name: 'Detalle de la atención' }),
+    ).toBeInTheDocument();
+
+    await usuario.click(
+      within(screen.getByRole('dialog', { name: 'Detalle de la atención' })).getAllByRole(
+        'button',
+        { name: 'Cerrar' },
+      )[0]!,
+    );
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+  it('una atención sin certificado puede emitirlo desde el detalle', async () => {
+    const usuario = userEvent.setup();
+    let detalle = detalleAtencion();
+    let enviado: unknown;
+    abrirPaciente(resumen(), {
+      '/api/v1/pacientes/5/atenciones/historial?pagina=1&tamano=10': () =>
+        Response.json({ pagina: 1, tamano: 10, total: 1, atenciones: [atencionListada(2)] }),
+      '/api/v1/atenciones/2': () => Response.json(detalle),
+      'POST /api/v1/atenciones/2/certificado': (init?: RequestInit) => {
+        enviado = JSON.parse(String(init?.body));
+        detalle = {
+          ...detalle,
+          certificado: {
+            codigo: 'CER-2026-0007',
+            dias: 3,
+            fechaInicio: '2026-11-12',
+            fechaFin: '2026-11-14',
+            observacion: null,
+          },
+        };
+        return Response.json(detalle, { status: 201 });
+      },
+    });
+
+    await usuario.click(await screen.findByRole('tab', { name: 'Consultas anteriores' }));
+    await usuario.click(await screen.findByRole('link', { name: 'Ver atención ATE-2026-0002' }));
+    const modal = await screen.findByRole('dialog', { name: 'Detalle de la atención' });
+    await usuario.click(await within(modal).findByRole('button', { name: 'Emitir certificado' }));
+
+    const formulario = await screen.findByRole('dialog', { name: 'Emitir certificado de reposo' });
+    // Empieza el día de la atención
+    expect(within(formulario).getByLabelText('Fecha de inicio')).toHaveValue('2026-11-12');
+    const dias = within(formulario).getByLabelText('Días de reposo');
+    await usuario.clear(dias);
+    await usuario.type(dias, '3');
+    expect(formulario).toHaveTextContent('Fecha de fin: 14/11/2026');
+    await usuario.click(within(formulario).getByRole('button', { name: 'Emitir certificado' }));
+
+    // Recién emitido se muestra listo para imprimir
+    const certificado = await screen.findByRole('dialog', { name: 'Certificado médico' });
+    expect(await within(certificado).findByText(/CER-2026-0007/)).toBeInTheDocument();
+    expect(enviado).toEqual({ dias: 3, fechaInicio: '2026-11-12' });
+  });
+
+  it('sin el permiso "atenciones" no aparece "Emitir certificado"', async () => {
+    const usuario = userEvent.setup();
+    renderizarEn('/medico?paciente=5', {
+      usuario: { ...USUARIO_MEDICO, permisos: ['datos_clinicos'] },
+      respuestas: {
+        '/api/v1/pacientes/5': () => Response.json(resumen()),
+        [`/api/v1/pacientes/5/atenciones?mes=${MES}`]: () =>
+          Response.json({ mes: MES, atenciones: [] }),
+        '/api/v1/pacientes/5/atenciones/historial?pagina=1&tamano=10': () =>
+          Response.json({ pagina: 1, tamano: 10, total: 1, atenciones: [atencionListada(2)] }),
+        '/api/v1/atenciones/2': () => Response.json(detalleAtencion()),
+      },
+    });
+
+    await usuario.click(await screen.findByRole('tab', { name: 'Consultas anteriores' }));
+    await usuario.click(await screen.findByRole('link', { name: 'Ver atención ATE-2026-0002' }));
+    const modal = await screen.findByRole('dialog', { name: 'Detalle de la atención' });
+    expect(await within(modal).findByText('DOLOR LUMBAR')).toBeInTheDocument();
+    expect(within(modal).queryByRole('button', { name: 'Emitir certificado' })).toBeNull();
   });
 });
 
@@ -693,6 +863,42 @@ describe('Pestaña Historia clínica', () => {
 
     expect(await screen.findByText('Penicilina, ibuprofeno')).toBeInTheDocument();
     expect(enviado).toMatchObject({ alergias: 'Penicilina, ibuprofeno' });
+  });
+
+  it('"Ver historia clínica" muestra el formato FIBERCOM y lo imprime con el nombre del PDF', async () => {
+    const usuario = userEvent.setup();
+    const imprimir = vi.fn(() => {
+      // El título de la página es el nombre que el navegador propone para el PDF
+      expect(document.title).toBe('Historia clínica HC-000005 - Chimbo Guamán Luis Alberto');
+    });
+    vi.stubGlobal('print', imprimir);
+    abrirPaciente(resumen(), {
+      '/api/v1/pacientes/5/historia': () => Response.json(historia()),
+    });
+
+    await usuario.click(await screen.findByRole('tab', { name: 'Historia clínica' }));
+    await usuario.click(await screen.findByRole('button', { name: 'Ver historia clínica' }));
+
+    const modal = await screen.findByRole('dialog', { name: 'Historia clínica' });
+    const documento = within(modal).getByRole('article', { name: 'Historia clínica' });
+    expect(documento).toHaveTextContent('HISTORIA CLÍNICA');
+    expect(documento).toHaveTextContent('N° HC-000005');
+    expect(documento).toHaveTextContent('Chimbo Guamán Luis Alberto');
+    expect(within(documento).getByRole('region', { name: 'Alergias' })).toHaveTextContent(
+      'Penicilina',
+    );
+    const antecedentes = within(documento).getByRole('region', { name: 'Antecedentes' });
+    expect(antecedentes).toHaveTextContent('Hipertensión arterial');
+    // Lo no registrado sale como "No refiere"
+    expect(antecedentes).toHaveTextContent('Antecedentes quirúrgicosNo refiere');
+    expect(within(documento).getByRole('region', { name: 'Hábitos' })).toHaveTextContent(
+      'TabacoEx fumador',
+    );
+
+    const titulo = document.title;
+    await usuario.click(within(modal).getByRole('button', { name: 'Imprimir / Guardar PDF' }));
+    expect(imprimir).toHaveBeenCalledOnce();
+    expect(document.title).toBe(titulo);
   });
 
   it('cancelar la edición no envía nada', async () => {

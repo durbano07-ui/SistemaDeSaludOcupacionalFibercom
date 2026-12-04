@@ -412,27 +412,53 @@
   }
 
   &__parte {
-    fill: var(--cds-layer-accent);
-    stroke: var(--cds-border-strong);
-    stroke-width: 1;
     cursor: pointer;
-    transition: fill 120ms;
 
-    &:hover {
-      fill: color-mix(in srgb, var(--smo-rojo) 25%, var(--cds-layer-accent));
+    path {
+      fill: var(--smo-piel, #f1dcc9);
+      stroke: #b08f76;
+      stroke-width: 1;
+      stroke-linejoin: round;
+      transition: fill 120ms;
+    }
+
+    &:hover path {
+      fill: color-mix(in srgb, var(--smo-rojo) 30%, #f1dcc9);
     }
 
     &:focus-visible {
       outline: none;
-      stroke: var(--cds-focus);
-      stroke-width: 3;
+
+      path {
+        stroke: var(--cds-focus);
+        stroke-width: 3;
+      }
     }
 
-    &--marcada,
-    &--marcada:hover {
+    &--marcada path,
+    &--marcada:hover path {
       fill: var(--smo-rojo);
       stroke: var(--smo-rojo);
     }
+  }
+
+  // Cabello y rostro: encima de las partes, pero los clics pasan a la parte de abajo
+  &__rasgos {
+    pointer-events: none;
+    fill: none;
+    stroke: #6f5546;
+    stroke-width: 1.2;
+    stroke-linecap: round;
+  }
+
+  &__cabello {
+    fill: #5b4033;
+    stroke: none;
+  }
+
+  &__ojo {
+    fill: #3d2b22;
+    stroke: none;
   }
 
   &__novedades {
@@ -607,6 +633,12 @@
   gap: 1rem;
 }
 
+.smo-historia__acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
 .smo-historia__apertura {
   color: var(--cds-text-secondary);
   font-size: 0.875rem;
@@ -645,5 +677,98 @@
 
   &::placeholder {
     text-transform: none;
+  }
+}
+
+// ------------------------------------------------------------------ ver atención (consultas anteriores)
+.smo-atencion {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.smo-atencion__apartado {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding-block-start: 1rem;
+  border-block-start: 1px solid var(--cds-border-subtle-01, #c6c6c6);
+
+  &:first-child {
+    padding-block-start: 0;
+    border-block-start: 0;
+  }
+
+  h4 {
+    font-size: 1rem;
+    font-weight: 600;
+  }
+}
+
+.smo-atencion__diagnosticos,
+.smo-atencion__medicamentos {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+.smo-atencion__nota {
+  display: block;
+  color: var(--cds-text-secondary);
+}
+
+// ---------------------------------------------- resultados de la búsqueda de pacientes
+// Cada fila es un botón a lo ancho: nombre, base y una flecha.
+.smo-resultados {
+  &__cabecera,
+  &__fila {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) 1rem;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.875rem 1rem;
+  }
+
+  &__cabecera {
+    background-color: var(--cds-layer-accent-01, #e0e0e0);
+    font-weight: 600;
+  }
+
+  ul {
+    list-style: none;
+  }
+
+  li + li {
+    border-block-start: 1px solid var(--cds-border-subtle-01, #c6c6c6);
+  }
+
+  &__fila {
+    inline-size: 100%;
+    background-color: var(--cds-layer-01, #f4f4f4);
+    border: 0;
+    color: var(--cds-text-primary, #161616);
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+    transition: background-color 110ms;
+
+    svg {
+      color: var(--cds-icon-secondary, #525252);
+      transition: transform 110ms;
+    }
+
+    &:hover {
+      background-color: var(--cds-layer-hover-01, #e8e8e8);
+
+      svg {
+        color: var(--smo-rojo);
+        transform: translateX(2px);
+      }
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--cds-focus);
+      outline-offset: -2px;
+    }
   }
 }
