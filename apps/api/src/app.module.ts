@@ -9,6 +9,7 @@ import { AuditoriaModule } from './modules/auditoria/auditoria.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { CatalogosModule } from './modules/catalogos/catalogos.module.js';
 import { EstadisticasModule } from './modules/estadisticas/estadisticas.module.js';
+import { HistoriaClinicaModule } from './modules/historia-clinica/historia-clinica.module.js';
 import { PacientesModule } from './modules/pacientes/pacientes.module.js';
 import { ReportesModule } from './modules/reportes/reportes.module.js';
 import { SaludModule } from './modules/salud/salud.module.js';
@@ -47,6 +48,7 @@ export class AppModule {
         PrismaModule,
         AuditoriaModule,
         AuthModule,
+        HistoriaClinicaModule,
         SaludModule,
         CatalogosModule,
         PacientesModule,
