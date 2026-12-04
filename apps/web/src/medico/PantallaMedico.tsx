@@ -10,14 +10,16 @@ import {
   Tile,
 } from '@carbon/react';
 import type { AtencionRegistrada } from '@smo/shared';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 
-import { usePermiso } from '../auth/useAuth';
+import { useAuth, usePermiso } from '../auth/useAuth';
 import { SinPermiso } from '../componentes/SinPermiso';
 import { useResumenPaciente } from '../lib/consultas-medico';
+import { registrarReciente } from '../lib/pacientes-recientes';
 import { ModalBuscarPaciente } from './ModalBuscarPaciente';
 import { ModalNuevaAtencion } from './ModalNuevaAtencion';
+import { PanelInicio } from './PanelInicio';
 import { PestanaAtenciones } from './PestanaAtenciones';
 import { PestanaConsultasAnteriores } from './PestanaConsultasAnteriores';
 import { PestanaHistoria } from './PestanaHistoria';
@@ -31,6 +33,7 @@ function ProximoModulo() {
 export function PantallaMedico() {
   const verDatosClinicos = usePermiso('datos_clinicos');
   const verReportes = usePermiso('reportes');
+  const idUsuario = useAuth().usuario?.id ?? 0;
   const navegar = useNavigate();
   const [parametros, setParametros] = useSearchParams();
   const idPaciente = Number(parametros.get('paciente')) || null;
@@ -38,6 +41,12 @@ export function PantallaMedico() {
   const [buscando, setBuscando] = useState(false);
   const [registrando, setRegistrando] = useState(false);
   const [registrada, setRegistrada] = useState<AtencionRegistrada | null>(null);
+  const paciente = resumen.data;
+
+  // Cada paciente que se abre pasa a encabezar la lista de recientes de la pantalla de inicio
+  useEffect(() => {
+    if (paciente) registrarReciente(idUsuario, paciente);
+  }, [idUsuario, paciente]);
 
   if (!verDatosClinicos && !verReportes) {
     return (
@@ -50,7 +59,6 @@ export function PantallaMedico() {
     setBuscando(false);
     setRegistrada(null);
   };
-  const paciente = resumen.data;
 
   return (
     <div className="smo-medico">
@@ -99,6 +107,8 @@ export function PantallaMedico() {
             onClose={() => setRegistrada(null)}
           />
         )}
+
+        {verDatosClinicos && idPaciente === null && <PanelInicio onSeleccionar={seleccionar} />}
 
         {paciente && (
           <Tile className="smo-contenedor smo-pestanas">

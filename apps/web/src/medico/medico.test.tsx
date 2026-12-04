@@ -103,6 +103,10 @@ async function elegirEnCombo(
   await usuario.click(await screen.findByRole('option', { name: opcion }, { timeout: 2000 }));
 }
 
+/** Borradores de "Nueva atención" guardados (sin contar otras cosas, como los recientes). */
+const borradores = () =>
+  Object.keys(localStorage).filter((k) => k.startsWith('smo:borrador-atencion:')).length;
+
 describe('Búsqueda y tarjeta del paciente', () => {
   it('busca desde 2 caracteres, selecciona y muestra la tarjeta con alergias en rojo', async () => {
     const usuario = userEvent.setup();
@@ -125,8 +129,8 @@ describe('Búsqueda y tarjeta del paciente', () => {
       },
     });
 
-    await usuario.click(await screen.findByRole('button', { name: 'Pacientes' }));
-    const campo = screen.getByLabelText('Buscar por cédula, nombres o apellidos');
+    // Sin paciente abierto, la búsqueda está en la pantalla de inicio
+    const campo = await screen.findByLabelText('Buscar por cédula, nombres o apellidos');
     await usuario.type(campo, 'c');
     expect(screen.getByText('Escribe al menos 2 caracteres para buscar.')).toBeInTheDocument();
     await usuario.type(campo, 'him');
@@ -164,13 +168,61 @@ describe('Búsqueda y tarjeta del paciente', () => {
       respuestas: { '/api/v1/pacientes?q=zz': () => Response.json([]) },
     });
 
-    await usuario.click(await screen.findByRole('button', { name: 'Pacientes' }));
     await usuario.type(
-      screen.getByLabelText('Buscar por cédula, nombres o apellidos'),
+      await screen.findByLabelText('Buscar por cédula, nombres o apellidos'),
       'zz{Enter}',
     );
 
     expect(await screen.findByText('Sin resultados para «zz».')).toBeInTheDocument();
+  });
+
+  it('al abrir un paciente se guarda en "Pacientes recientes"', async () => {
+    abrirPaciente(resumen());
+    await screen.findByRole('region', { name: 'Paciente seleccionado' });
+    await waitFor(() =>
+      expect(localStorage.getItem(`smo:pacientes-recientes:${USUARIO_MEDICO.id}`)).toContain(
+        'Chimbo Guamán',
+      ),
+    );
+  });
+
+  it('la pantalla de inicio lista los recientes y abre el elegido', async () => {
+    localStorage.setItem(
+      `smo:pacientes-recientes:${USUARIO_MEDICO.id}`,
+      JSON.stringify([
+        { id: 5, apellidos: 'Chimbo Guamán', nombres: 'Luis Alberto', base: 'Cuenca' },
+      ]),
+    );
+    const usuario = userEvent.setup();
+    renderizarEn('/medico', {
+      usuario: USUARIO_MEDICO,
+      respuestas: {
+        '/api/v1/pacientes/5': () => Response.json(resumen()),
+        [`/api/v1/pacientes/5/atenciones?mes=${MES}`]: () =>
+          Response.json({ mes: MES, atenciones: [] }),
+      },
+    });
+
+    const lista = await screen.findByRole('list', { name: 'Pacientes recientes' });
+    await usuario.click(within(lista).getByRole('button', { name: /Chimbo Guamán Luis Alberto/ }));
+
+    const tarjeta = await screen.findByRole('region', { name: 'Paciente seleccionado' });
+    expect(within(tarjeta).getByText('Chimbo Guamán Luis Alberto')).toBeInTheDocument();
+    // Con un paciente abierto ya no se muestra la pantalla de inicio
+    expect(screen.queryByRole('list', { name: 'Pacientes recientes' })).not.toBeInTheDocument();
+  });
+
+  it('con un paciente abierto, "Pacientes" abre el modal para cambiar de paciente', async () => {
+    const usuario = userEvent.setup();
+    abrirPaciente(resumen(), { '/api/v1/pacientes?q=zz': () => Response.json([]) });
+
+    await usuario.click(await screen.findByRole('button', { name: 'Pacientes' }));
+    const modal = await screen.findByRole('dialog', { name: 'Pacientes' });
+    await usuario.type(
+      within(modal).getByLabelText('Buscar por cédula, nombres o apellidos'),
+      'zz{Enter}',
+    );
+    expect(await within(modal).findByText('Sin resultados para «zz».')).toBeInTheDocument();
   });
 });
 
@@ -428,7 +480,7 @@ describe('Modal Nueva atención', () => {
       within(modal).getByRole('checkbox', { name: 'Rodilla derecha (vista frontal)' }),
     );
     await usuario.type(within(modal).getByLabelText('Rodilla derecha'), 'Edema');
-    await waitFor(() => expect(localStorage.length).toBe(1), { timeout: 2000 });
+    await waitFor(() => expect(borradores()).toBe(1), { timeout: 2000 });
 
     // Se cierra con la X y "Cerrar y continuar después": el botón ofrece continuar
     await usuario.click(within(modal).getByRole('button', { name: 'Cerrar' }));
@@ -447,7 +499,7 @@ describe('Modal Nueva atención', () => {
     abrirPaciente(resumen());
     let { usuario, modal } = await abrirNuevaAtencion();
     await usuario.type(within(modal).getByLabelText('Motivo'), 'Dolor lumbar');
-    await waitFor(() => expect(localStorage.length).toBe(1), { timeout: 2000 });
+    await waitFor(() => expect(borradores()).toBe(1), { timeout: 2000 });
 
     await usuario.click(within(modal).getByRole('button', { name: 'Cerrar' }));
     await usuario.click(within(modal).getByRole('button', { name: 'Cerrar y continuar después' }));
@@ -457,13 +509,13 @@ describe('Modal Nueva atención', () => {
     expect(within(modal).queryByText('Se recuperó lo que escribiste')).not.toBeInTheDocument();
     // Empezar de nuevo no deja un borrador vacío
     await new Promise((r) => setTimeout(r, 700));
-    expect(localStorage.length).toBe(0);
+    expect(borradores()).toBe(0);
 
     await usuario.type(within(modal).getByLabelText('Motivo'), 'Otra cosa');
-    await waitFor(() => expect(localStorage.length).toBe(1), { timeout: 2000 });
+    await waitFor(() => expect(borradores()).toBe(1), { timeout: 2000 });
     await usuario.click(within(modal).getByRole('button', { name: 'Cancelar' }));
     await usuario.click(within(modal).getByRole('button', { name: 'Descartar' }));
-    expect(localStorage.length).toBe(0);
+    expect(borradores()).toBe(0);
     expect(await screen.findByRole('button', { name: 'Nueva atención' })).toBeInTheDocument();
   });
 

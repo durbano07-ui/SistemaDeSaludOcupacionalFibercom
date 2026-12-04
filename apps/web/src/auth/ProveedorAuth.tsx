@@ -11,6 +11,7 @@ import {
   renovarSesion,
 } from '../lib/api';
 import { borrarBorradores } from '../lib/borrador-atencion';
+import { borrarTodosLosRecientes } from '../lib/pacientes-recientes';
 import { ContextoAuth, type EstadoSesion, type ValorAuth } from './contexto';
 
 /**
@@ -58,6 +59,7 @@ export function ProveedorAuth() {
     // Al salir a propósito no quedan datos clínicos en el navegador. (Si la sesión caduca sola,
     // los borradores se conservan: es justo el caso en que no se debe perder lo escrito.)
     borrarBorradores();
+    borrarTodosLosRecientes();
     try {
       await pedirSinRespuesta('/auth/logout', { method: 'POST' });
     } catch {
