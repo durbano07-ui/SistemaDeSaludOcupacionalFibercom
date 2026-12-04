@@ -7,6 +7,7 @@ import { ENTORNO, type Entorno } from './config/entorno.js';
 import { AtencionesModule } from './modules/atenciones/atenciones.module.js';
 import { AuditoriaModule } from './modules/auditoria/auditoria.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
+import { BasesModule } from './modules/bases/bases.module.js';
 import { CatalogosModule } from './modules/catalogos/catalogos.module.js';
 import { EstadisticasModule } from './modules/estadisticas/estadisticas.module.js';
 import { HistoriaClinicaModule } from './modules/historia-clinica/historia-clinica.module.js';
@@ -56,6 +57,7 @@ export class AppModule {
         PdfModule,
         ReportesModule,
         EstadisticasModule,
+        BasesModule,
       ],
       providers: [{ provide: ENTORNO, useValue: entorno }],
       exports: [ENTORNO],
