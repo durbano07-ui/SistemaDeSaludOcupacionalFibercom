@@ -50,6 +50,8 @@
 // Contenido
 .smo-contenido-admin {
   min-block-size: 100vh;
+  // Mismo fondo gris claro que la pantalla del médico: las tarjetas blancas resaltan
+  background-color: var(--cds-layer-01, #f4f4f4);
   padding: 4rem 2rem 2rem calc(16rem + 2rem);
 
   @media (max-width: 66rem) {

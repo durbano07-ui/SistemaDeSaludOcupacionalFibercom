@@ -13,6 +13,7 @@
 @use 'medico';
 @use 'documentos';
 @use 'reportes';
+@use 'admin';
 
 // Tokens de componentes de Carbon (se publican como variables CSS) y colores propios
 :root {

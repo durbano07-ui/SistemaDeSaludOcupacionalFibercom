@@ -13,11 +13,12 @@ import { OPCIONES_ADMINISTRADOR, type OpcionNavegacion } from './layouts/navegac
 import { PantallaMedico } from './medico/PantallaMedico';
 import { Inicio } from './paginas/Inicio';
 import { Login } from './paginas/Login';
-import { PaginaEstadisticas, PantallaReportes } from './paginas-perezosas';
+import { PaginaBases, PaginaEstadisticas, PantallaReportes } from './paginas-perezosas';
 
 /** Páginas del administrador ya construidas; el resto todavía es una página vacía. */
 const PAGINAS_ADMIN: Record<string, ReactNode> = {
   estadisticas: <PaginaEstadisticas />,
+  bases: <PaginaBases />,
 };
 
 function rutasDeOpciones(opciones: readonly OpcionNavegacion[]): RouteObject[] {
