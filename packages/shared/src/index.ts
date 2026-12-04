@@ -8,6 +8,7 @@ export * from './estadisticas/estadisticas.schema.js';
 export * from './fechas/fechas.js';
 export * from './fechas/letras.js';
 export * from './historia/historia.schema.js';
+export * from './organizacion/base.schema.js';
 export * from './pacientes/paciente.schema.js';
 export * from './reportes/calculos.js';
 export * from './reportes/reportes.schema.js';
