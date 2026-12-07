@@ -69,7 +69,10 @@ describe('usuarioNuevoSchema', () => {
     ).toEqual({ sexo: 'Elige el sexo', idBase: 'Elige la base' });
   });
 
-  it('pide que sea mayor de edad', () => {
+  it('pide la fecha de nacimiento y que sea mayor de edad', () => {
+    expect(mensajes(usuarioNuevoSchema.safeParse({ ...valido, fechaNacimiento: '' }))).toEqual({
+      fechaNacimiento: 'Ingresa la fecha de nacimiento',
+    });
     const anio = new Date().getFullYear() - 10;
     expect(
       mensajes(usuarioNuevoSchema.safeParse({ ...valido, fechaNacimiento: `${anio}-01-01` })),

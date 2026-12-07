@@ -73,7 +73,10 @@ const usuarioCampos = z.object({
   nombres: nombrePersona('nombres'),
   apellidos: nombrePersona('apellidos'),
   sexo: z.enum(['hombre', 'mujer'], { error: 'Elige el sexo' }),
-  fechaNacimiento: fechaSchema
+  fechaNacimiento: z
+    .string({ error: 'Ingresa la fecha de nacimiento' })
+    .min(1, 'Ingresa la fecha de nacimiento')
+    .pipe(fechaSchema)
     .refine((f) => f <= haceAnios(EDAD_MINIMA_USUARIO), 'Debe ser mayor de edad')
     .refine((f) => f >= haceAnios(EDAD_MAXIMA_USUARIO), 'Revisa la fecha de nacimiento'),
   correo: z.preprocess(
@@ -89,9 +92,9 @@ const usuarioCampos = z.object({
 });
 
 /** El médico necesita su código; en los demás roles se descarta. */
-function conCodigoMedico<T extends { rol: CodigoRol; codigoMedico: string | null }>(
-  esquema: z.ZodType<T>,
-) {
+function conCodigoMedico<
+  E extends z.ZodType<{ rol: CodigoRol; codigoMedico: string | null }, object>,
+>(esquema: E) {
   return esquema
     .superRefine((datos, ctx) => {
       if (datos.rol === 'medico_ocupacional' && !datos.codigoMedico) {
@@ -102,7 +105,7 @@ function conCodigoMedico<T extends { rol: CodigoRol; codigoMedico: string | null
         });
       }
     })
-    .transform((datos) => ({
+    .transform((datos): z.output<E> => ({
       ...datos,
       codigoMedico: datos.rol === 'medico_ocupacional' ? datos.codigoMedico : null,
     }));
