@@ -16,12 +16,26 @@ describe('departamentoSchema', () => {
     const result = departamentoSchema.safeParse({ nombre: 'A' });
     expect(result.success).toBe(false);
   });
+
+  it('debe rechazar nombres de más de 100 caracteres', () => {
+    expect(departamentoSchema.safeParse({ nombre: 'a'.repeat(101) }).success).toBe(false);
+    expect(departamentoSchema.safeParse({ nombre: 'a'.repeat(100) }).success).toBe(true);
+  });
 });
 
 describe('cargoSchema', () => {
   it('debe convertir idDepartamento de string a number', () => {
     const result = cargoSchema.parse({ nombre: 'Jefe', idDepartamento: '3' });
     expect(result.idDepartamento).toBe(3);
+  });
+
+  it('acepta nombres de cargo de hasta 120 caracteres', () => {
+    expect(cargoSchema.safeParse({ nombre: 'a'.repeat(120), idDepartamento: 1 }).success).toBe(
+      true,
+    );
+    expect(cargoSchema.safeParse({ nombre: 'a'.repeat(121), idDepartamento: 1 }).success).toBe(
+      false,
+    );
   });
 
   it('debe rechazar idDepartamento vacío con el mensaje correcto', () => {
