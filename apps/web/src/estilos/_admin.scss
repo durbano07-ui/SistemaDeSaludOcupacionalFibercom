@@ -134,8 +134,50 @@
     }
   }
 
+  // Los cargos quedan alineados con el nombre del departamento, después del chevron
   &__cargo td:first-child {
     padding-inline-start: 2.5rem;
+  }
+
+  // Nombre del departamento con el chevron que pliega y despliega sus cargos
+  &__desplegar {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-inline-start: -0.5rem;
+    padding: 0.25rem 0.5rem;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+  }
+
+  button#{&}__desplegar {
+    cursor: pointer;
+
+    &:hover {
+      background-color: var(--cds-layer-hover-01, #e8e8e8);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--cds-focus, #0f62fe);
+      outline-offset: -2px;
+    }
+  }
+
+  &__chevron {
+    flex-shrink: 0;
+    transition: transform 110ms cubic-bezier(0.2, 0, 0.38, 0.9);
+
+    [aria-expanded='true'] > &,
+    [data-abierto] > & {
+      transform: rotate(90deg);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      transition: none;
+    }
   }
 
   &__formulario {
