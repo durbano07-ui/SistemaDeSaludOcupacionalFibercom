@@ -8,6 +8,7 @@ import {
 } from '../auth/auth.schema.js';
 import { fechaLocal, fechaSchema } from '../fechas/fechas.js';
 import { cedulaSchema } from '../validadores/cedula.js';
+import { idElegido } from '../validadores/formulario.js';
 
 // Usuarios del sistema (los que inician sesión): el administrador los crea, edita, activa o
 // desactiva, les restablece la contraseña y les otorga permisos extra. Los pacientes son
@@ -25,14 +26,6 @@ const vacioANulo = (valor: unknown) => {
   if (typeof valor !== 'string') return valor;
   return valor.trim() || null;
 };
-
-/** Id elegido en un <select>: llega como texto ("3") desde el formulario o como número. */
-function idElegido(mensaje: string) {
-  return z.preprocess(
-    (valor) => (valor === '' || valor === null || valor === undefined ? undefined : Number(valor)),
-    z.number({ error: mensaje }).int(mensaje).positive(mensaje),
-  );
-}
 
 /** Fecha 'YYYY-MM-DD' de hace `anios` años (hora de Ecuador). */
 function haceAnios(anios: number): string {

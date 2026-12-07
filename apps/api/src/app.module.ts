@@ -9,6 +9,7 @@ import { AuditoriaModule } from './modules/auditoria/auditoria.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { BasesModule } from './modules/bases/bases.module.js';
 import { CatalogosModule } from './modules/catalogos/catalogos.module.js';
+import { DepartamentosModule } from './modules/departamentos/departamentos.module.js';
 import { EstadisticasModule } from './modules/estadisticas/estadisticas.module.js';
 import { HistoriaClinicaModule } from './modules/historia-clinica/historia-clinica.module.js';
 import { PacientesModule } from './modules/pacientes/pacientes.module.js';
@@ -60,6 +61,7 @@ export class AppModule {
         ReportesModule,
         EstadisticasModule,
         BasesModule,
+        DepartamentosModule,
       ],
       providers: [{ provide: ENTORNO, useValue: entorno }],
       exports: [ENTORNO],
