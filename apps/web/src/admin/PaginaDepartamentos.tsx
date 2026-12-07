@@ -1,4 +1,4 @@
-import { Add, Enterprise } from '@carbon/icons-react';
+import { Add, ChevronRight, Enterprise } from '@carbon/icons-react';
 import {
   Button,
   DataTableSkeleton,
@@ -132,16 +132,29 @@ export default function PaginaDepartamentos() {
   const [filtro, setFiltro] = useState('');
   const [accion, setAccion] = useState<Accion | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
+  // Departamentos desplegados: los cargos solo se ven al desplegar su departamento
+  const [abiertos, setAbiertos] = useState<ReadonlySet<number>>(() => new Set());
 
   const departamentos = consulta.data ?? [];
   const termino = filtro.trim().toLocaleLowerCase('es');
   const coincide = (nombre: string) => nombre.toLocaleLowerCase('es').includes(termino);
-  // Si coincide el departamento se ven todos sus cargos; si no, solo los cargos que coinciden
+  // Si coincide el departamento se muestra como esté (plegado o desplegado, con todos sus
+  // cargos); si coinciden solo cargos, se despliega con esos cargos
   const visibles = departamentos.flatMap((d) => {
-    if (!termino || coincide(d.nombre)) return [{ departamento: d, cargos: d.cargos }];
+    if (!termino || coincide(d.nombre)) {
+      return [{ departamento: d, cargos: d.cargos, abierto: abiertos.has(d.id) }];
+    }
     const cargos = d.cargos.filter((c) => coincide(c.nombre));
-    return cargos.length > 0 ? [{ departamento: d, cargos }] : [];
+    return cargos.length > 0 ? [{ departamento: d, cargos, abierto: true }] : [];
   });
+
+  const alternar = (id: number) =>
+    setAbiertos((actuales) => {
+      const nuevos = new Set(actuales);
+      if (!nuevos.delete(id)) nuevos.add(id);
+      return nuevos;
+    });
+  const desplegar = (id: number) => setAbiertos((actuales) => new Set(actuales).add(id));
 
   const todosLosCargos = departamentos.flatMap((d) => d.cargos);
   const totalTrabajadores = departamentos.reduce((suma, d) => suma + d.cantidadUsuarios, 0);
@@ -284,8 +297,16 @@ export default function PaginaDepartamentos() {
                 </TableRow>
               </TableHead>
               <TableBody>
-                {visibles.map(({ departamento: d, cargos }) => (
-                  <FilasDepartamento key={d.id} departamento={d} cargos={cargos} onAccion={abrir} />
+                {visibles.map(({ departamento: d, cargos, abierto }) => (
+                  <FilasDepartamento
+                    key={d.id}
+                    departamento={d}
+                    cargos={cargos}
+                    abierto={abierto}
+                    // Con la búsqueda por cargo el departamento queda desplegado
+                    onAlternar={termino && !coincide(d.nombre) ? undefined : () => alternar(d.id)}
+                    onAccion={abrir}
+                  />
                 ))}
               </TableBody>
             </Table>
@@ -312,9 +333,11 @@ export default function PaginaDepartamentos() {
           idDepartamentoInicial={accion.idDepartamento}
           departamentos={departamentos}
           onCerrar={() => setAccion(null)}
-          onGuardado={(c) =>
-            terminar(accion.cargo ? `Cargo ${c.nombre} guardado` : `Cargo ${c.nombre} creado`)
-          }
+          onGuardado={(c) => {
+            // Que se vea el cargo: se despliega el departamento al que quedó
+            desplegar(c.idDepartamento);
+            terminar(accion.cargo ? `Cargo ${c.nombre} guardado` : `Cargo ${c.nombre} creado`);
+          }}
         />
       )}
       {confirmar && (
@@ -337,19 +360,56 @@ interface FilasDepartamentoProps {
   departamento: DepartamentoRespuesta;
   /** Los cargos que se muestran (todos, o los que coinciden con la búsqueda). */
   cargos: CargoRespuesta[];
+  /** Si se ven sus cargos debajo. */
+  abierto: boolean;
+  /** Plegar o desplegar; sin él (búsqueda por cargo) queda como está. */
+  onAlternar?: () => void;
   onAccion: (accion: Accion) => void;
 }
 
-/** Fila del departamento y, debajo, una fila por cada cargo. */
-function FilasDepartamento({ departamento: d, cargos, onAccion }: FilasDepartamentoProps) {
+/** Fila del departamento y, si está desplegado, una fila por cada cargo debajo. */
+function FilasDepartamento({
+  departamento: d,
+  cargos,
+  abierto,
+  onAlternar,
+  onAccion,
+}: FilasDepartamentoProps) {
+  const nombre = (
+    <>
+      <span className="smo-admin__nombre">{d.nombre}</span>
+      <span className="smo-organizacion__detalle">
+        {d.cargos.length === 0 ? 'Sin cargos' : plural(d.cargos.length, 'cargo', 'cargos')}
+      </span>
+    </>
+  );
+  const visibles = abierto ? cargos : [];
+
   return (
     <>
       <TableRow className="smo-organizacion__departamento">
         <TableCell>
-          <span className="smo-admin__nombre">{d.nombre}</span>
-          <span className="smo-organizacion__detalle">
-            {d.cargos.length === 0 ? 'Sin cargos' : plural(d.cargos.length, 'cargo', 'cargos')}
-          </span>
+          {d.cargos.length > 0 && onAlternar ? (
+            <button
+              type="button"
+              className="smo-organizacion__desplegar"
+              aria-expanded={abierto}
+              onClick={onAlternar}
+            >
+              <ChevronRight className="smo-organizacion__chevron" aria-hidden="true" />
+              <span>{nombre}</span>
+            </button>
+          ) : (
+            <div className="smo-organizacion__desplegar" data-abierto={abierto || undefined}>
+              {/* Sin cargos no hay nada que desplegar: el chevron oculto solo alinea el nombre */}
+              <ChevronRight
+                className="smo-organizacion__chevron"
+                aria-hidden="true"
+                visibility={d.cargos.length > 0 ? undefined : 'hidden'}
+              />
+              <span>{nombre}</span>
+            </div>
+          )}
         </TableCell>
         <TableCell>
           <EstadoTag estado={d.estado} />
@@ -390,7 +450,7 @@ function FilasDepartamento({ departamento: d, cargos, onAccion }: FilasDepartame
           </OverflowMenu>
         </TableCell>
       </TableRow>
-      {cargos.map((c) => (
+      {visibles.map((c) => (
         <TableRow key={c.id} className="smo-organizacion__cargo">
           <TableCell>{c.nombre}</TableCell>
           <TableCell>

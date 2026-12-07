@@ -86,6 +86,15 @@ async function elegirOpcion(
   await usuarioEvt.click(await opcionDelMenu(opcion));
 }
 
+/** Botón que pliega o despliega los cargos de un departamento. */
+const botonDesplegar = (departamento: string) =>
+  screen.findByRole('button', { name: new RegExp(`^${departamento}\\d`) }, CARGA);
+
+/** Despliega un departamento para que se vean sus cargos. */
+async function desplegar(usuarioEvt: ReturnType<typeof userEvent.setup>, departamento: string) {
+  await usuarioEvt.click(await botonDesplegar(departamento));
+}
+
 const filas = () =>
   within(screen.getByRole('table', { name: 'Departamentos y cargos' }))
     .getAllByRole('row')
@@ -93,7 +102,7 @@ const filas = () =>
     .map((fila) => within(fila).getAllByRole('cell')[0]?.textContent);
 
 describe('Página Departamentos y cargos', () => {
-  it('lista los departamentos con sus cargos debajo, el resumen y filtra', async () => {
+  it('lista los departamentos plegados, despliega sus cargos, el resumen y filtra', async () => {
     const usuarioEvt = userEvent.setup();
     abrirDepartamentos();
 
@@ -103,6 +112,27 @@ describe('Página Departamentos y cargos', () => {
         .getAllByRole('columnheader')
         .map((c) => c.textContent),
     ).toEqual(['Nombre', 'Estado', 'Trabajadores', 'Acciones']);
+    // De entrada solo los departamentos
+    expect(filas()).toEqual(['Administración1 cargo', 'Archivo1 cargo', 'Operaciones2 cargos']);
+
+    // Al desplegar uno se ven sus cargos debajo; al plegarlo se ocultan
+    const operaciones = await botonDesplegar('Operaciones');
+    expect(operaciones).toHaveAttribute('aria-expanded', 'false');
+    await usuarioEvt.click(operaciones);
+    expect(operaciones).toHaveAttribute('aria-expanded', 'true');
+    expect(filas()).toEqual([
+      'Administración1 cargo',
+      'Archivo1 cargo',
+      'Operaciones2 cargos',
+      'Supervisor',
+      'Técnico de campo',
+    ]);
+    await usuarioEvt.click(operaciones);
+    expect(filas()).toEqual(['Administración1 cargo', 'Archivo1 cargo', 'Operaciones2 cargos']);
+
+    await desplegar(usuarioEvt, 'Administración');
+    await desplegar(usuarioEvt, 'Archivo');
+    await desplegar(usuarioEvt, 'Operaciones');
     expect(filas()).toEqual([
       'Administración1 cargo',
       'Contador',
@@ -120,14 +150,16 @@ describe('Página Departamentos y cargos', () => {
       screen.getByText('Trabajadores', { selector: '.smo-indicador__titulo' }).parentElement,
     ).toHaveTextContent('3');
 
-    // Coincide un cargo: se ve con su departamento
+    await desplegar(usuarioEvt, 'Administración');
+
+    // Coincide un cargo: se ve con su departamento, desplegado aunque estuviera plegado
     await usuarioEvt.type(
       screen.getByRole('searchbox', { name: 'Buscar departamento o cargo' }),
       'conta',
     );
     expect(filas()).toEqual(['Administración1 cargo', 'Contador']);
 
-    // Coincide el departamento: se ven todos sus cargos
+    // Coincide el departamento: se ve como estaba (desplegado), con todos sus cargos
     await usuarioEvt.clear(screen.getByRole('searchbox', { name: 'Buscar departamento o cargo' }));
     await usuarioEvt.type(
       screen.getByRole('searchbox', { name: 'Buscar departamento o cargo' }),
@@ -214,6 +246,7 @@ describe('Página Departamentos y cargos', () => {
       },
     });
 
+    await desplegar(usuarioEvt, 'Administración');
     await elegirOpcion(usuarioEvt, 'del cargo Contador', 'Editar');
     const modal = await screen.findByRole('dialog', { name: 'Editar cargo' });
     const guardar = within(modal).getByRole('button', { name: 'Guardar cambios' });
@@ -239,6 +272,7 @@ describe('Página Departamentos y cargos', () => {
     await usuarioEvt.click(within(modal).getAllByRole('button', { name: 'Cerrar' })[1]!);
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
+    await desplegar(usuarioEvt, 'Operaciones');
     await elegirOpcion(usuarioEvt, 'del cargo Técnico de campo', 'Eliminar');
     modal = await screen.findByRole('dialog', { name: 'Eliminar cargo' });
     expect(modal).toHaveTextContent(
@@ -247,6 +281,7 @@ describe('Página Departamentos y cargos', () => {
     await usuarioEvt.click(within(modal).getAllByRole('button', { name: 'Cerrar' })[1]!);
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
+    await desplegar(usuarioEvt, 'Archivo');
     await elegirOpcion(usuarioEvt, 'del cargo Archivista', 'Activar');
     modal = await screen.findByRole('dialog', { name: 'Activar cargo' });
     expect(modal).toHaveTextContent('Su departamento Archivo está inactivo: actívalo primero.');
@@ -268,6 +303,7 @@ describe('Página Departamentos y cargos', () => {
       },
     });
 
+    await desplegar(usuarioEvt, 'Operaciones');
     await elegirOpcion(usuarioEvt, 'del cargo Técnico de campo', 'Desactivar');
     const modal = await screen.findByRole('dialog', { name: 'Desactivar cargo' });
     expect(modal).toHaveTextContent('Sus 3 trabajadores lo conservan');
@@ -283,6 +319,7 @@ describe('Página Departamentos y cargos', () => {
       'DELETE /api/v1/cargos/21': () => new Response(null, { status: 204 }),
     });
 
+    await desplegar(usuarioEvt, 'Administración');
     await elegirOpcion(usuarioEvt, 'del cargo Contador', 'Eliminar');
     const modal = await screen.findByRole('dialog', { name: 'Eliminar cargo' });
     expect(modal).toHaveTextContent('¿Eliminar el cargo Contador?');
@@ -313,6 +350,7 @@ describe('Página Departamentos y cargos', () => {
       'Editar departamento',
       'Cancelar',
     );
+    await desplegar(usuarioEvt, 'Operaciones');
     await cerrarCon(opcion('del cargo Supervisor', 'Editar'), 'Editar cargo', 'Cerrar');
     await cerrarCon(
       opcion('del departamento Archivo', 'Activar'),
