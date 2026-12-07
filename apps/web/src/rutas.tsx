@@ -15,6 +15,7 @@ import { Inicio } from './paginas/Inicio';
 import { Login } from './paginas/Login';
 import {
   PaginaBases,
+  PaginaDepartamentos,
   PaginaEstadisticas,
   PaginaUsuarios,
   PantallaReportes,
@@ -24,6 +25,7 @@ import {
 const PAGINAS_ADMIN: Record<string, ReactNode> = {
   estadisticas: <PaginaEstadisticas />,
   bases: <PaginaBases />,
+  'departamentos-cargos': <PaginaDepartamentos />,
   usuarios: <PaginaUsuarios />,
 };
 
