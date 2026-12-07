@@ -93,6 +93,15 @@
     }
   }
 
+  // Menú «Opciones»: Carbon limita las opciones a 11.25rem y corta «Restablecer contraseña»
+  &__menu.cds--overflow-menu-options {
+    inline-size: 14rem;
+
+    .cds--overflow-menu-options__btn {
+      max-inline-size: none;
+    }
+  }
+
   &__permisos {
     display: flex;
     flex-direction: column;

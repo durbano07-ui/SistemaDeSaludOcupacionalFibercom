@@ -1,9 +1,11 @@
-import { Add, Edit, Password, Power, UserAdmin, UserMultiple } from '@carbon/icons-react';
+import { Add, UserMultiple } from '@carbon/icons-react';
 import {
   Button,
   DataTableSkeleton,
   Heading,
   InlineNotification,
+  OverflowMenu,
+  OverflowMenuItem,
   Search,
   Section,
   Select,
@@ -245,49 +247,38 @@ export default function PaginaUsuarios() {
                           )}
                         </TableCell>
                         <TableCell className="smo-celda-accion">
-                          <Button
-                            kind="ghost"
+                          <OverflowMenu
+                            // iconDescription nombra el botón (y su tooltip); aria-label, el menú
+                            iconDescription={`Opciones de ${u.nombreUsuario}`}
+                            aria-label={`Opciones de ${u.nombreUsuario}`}
                             size="sm"
-                            hasIconOnly
-                            renderIcon={Edit}
-                            iconDescription={`Editar ${u.nombreUsuario}`}
-                            tooltipPosition="left"
-                            disabled={!opciones.isSuccess}
-                            onClick={() => abrir({ tipo: 'editar', usuario: u })}
-                          />
-                          <Button
-                            kind="ghost"
-                            size="sm"
-                            hasIconOnly
-                            renderIcon={UserAdmin}
-                            iconDescription={`Permisos de ${u.nombreUsuario}`}
-                            tooltipPosition="left"
-                            disabled={!opciones.isSuccess}
-                            onClick={() => abrir({ tipo: 'permisos', usuario: u })}
-                          />
-                          <Button
-                            kind="ghost"
-                            size="sm"
-                            hasIconOnly
-                            renderIcon={Password}
-                            iconDescription={`Restablecer contraseña de ${u.nombreUsuario}`}
-                            tooltipPosition="left"
-                            onClick={() => abrir({ tipo: 'contrasena', usuario: u })}
-                          />
-                          <Button
-                            kind="ghost"
-                            size="sm"
-                            hasIconOnly
-                            renderIcon={Power}
-                            iconDescription={
-                              soyYo
-                                ? 'No puedes desactivar tu propia cuenta'
-                                : `${u.estado === 'activo' ? 'Desactivar' : 'Activar'} ${u.nombreUsuario}`
-                            }
-                            tooltipPosition="left"
-                            disabled={soyYo}
-                            onClick={() => abrir({ tipo: 'estado', usuario: u })}
-                          />
+                            flipped
+                            menuOptionsClass="smo-usuarios__menu"
+                          >
+                            <OverflowMenuItem
+                              itemText="Editar"
+                              disabled={!opciones.isSuccess}
+                              onClick={() => abrir({ tipo: 'editar', usuario: u })}
+                            />
+                            <OverflowMenuItem
+                              itemText="Permisos"
+                              disabled={!opciones.isSuccess}
+                              onClick={() => abrir({ tipo: 'permisos', usuario: u })}
+                            />
+                            <OverflowMenuItem
+                              itemText="Restablecer contraseña"
+                              onClick={() => abrir({ tipo: 'contrasena', usuario: u })}
+                            />
+                            <OverflowMenuItem
+                              hasDivider
+                              isDelete={u.estado === 'activo' && !soyYo}
+                              // Uno mismo no se puede desactivar
+                              disabled={soyYo}
+                              itemText={u.estado === 'activo' ? 'Desactivar' : 'Activar'}
+                              title={soyYo ? 'No puedes desactivar tu propia cuenta' : undefined}
+                              onClick={() => abrir({ tipo: 'estado', usuario: u })}
+                            />
+                          </OverflowMenu>
                         </TableCell>
                       </TableRow>
                     );

@@ -101,6 +101,31 @@ function abrirUsuarios(respuestas = {}) {
   });
 }
 
+/**
+ * Opción del menú abierto. Carbon deja el menú con visibility: hidden hasta posicionarlo y
+ * jsdom no calcula posiciones, así que la opción no tiene nombre accesible: se busca por texto.
+ */
+async function opcionDelMenu(texto: string) {
+  const menu = await screen.findByRole('menu', { hidden: true });
+  const opcion = within(menu)
+    .getAllByRole('menuitem', { hidden: true })
+    .find((boton) => boton.textContent === texto);
+  if (!opcion) throw new Error(`El menú no tiene la opción «${texto}»`);
+  return opcion;
+}
+
+/** Abre el menú «Opciones» de un usuario y elige una acción. */
+async function elegirOpcion(
+  usuarioEvt: ReturnType<typeof userEvent.setup>,
+  nombreUsuario: string,
+  opcion: string,
+) {
+  await usuarioEvt.click(
+    await screen.findByRole('button', { name: `Opciones de ${nombreUsuario}` }, CARGA),
+  );
+  await usuarioEvt.click(await opcionDelMenu(opcion));
+}
+
 const cuerpo = (init?: RequestInit) => JSON.parse(String(init?.body)) as unknown;
 
 describe('Página Usuarios', () => {
@@ -124,9 +149,9 @@ describe('Página Usuarios', () => {
       /Inactivo.*\+1 permiso extra|\+1 permiso extra.*Inactivo/,
     );
     // Uno mismo no se puede desactivar
-    expect(
-      within(tabla).getByRole('button', { name: 'No puedes desactivar tu propia cuenta' }),
-    ).toBeDisabled();
+    await usuarioEvt.click(within(tabla).getByRole('button', { name: 'Opciones de admin' }));
+    expect(await opcionDelMenu('Desactivar')).toBeDisabled();
+    await usuarioEvt.keyboard('{Escape}');
     expect(screen.getByText('Bloqueados').parentElement).toHaveTextContent('1');
 
     await usuarioEvt.selectOptions(screen.getByLabelText('Estado'), 'inactivo');
@@ -197,7 +222,7 @@ describe('Página Usuarios', () => {
         }),
     });
 
-    await usuarioEvt.click(await screen.findByRole('button', { name: 'Editar lapoyo' }, CARGA));
+    await elegirOpcion(usuarioEvt, 'lapoyo', 'Editar');
     const modal = await screen.findByRole('dialog', { name: 'Editar usuario' });
     const guardar = within(modal).getByRole('button', { name: 'Guardar cambios' });
     expect(guardar).toBeDisabled();
@@ -224,9 +249,7 @@ describe('Página Usuarios', () => {
       },
     });
 
-    await usuarioEvt.click(
-      await screen.findByRole('button', { name: 'Permisos de cmedico' }, CARGA),
-    );
+    await elegirOpcion(usuarioEvt, 'cmedico', 'Permisos');
     const modal = await screen.findByRole('dialog', { name: 'Permisos del usuario' });
     const atenciones = within(modal).getByRole('checkbox', { name: 'Registrar atenciones' });
     expect(atenciones).toBeChecked();
@@ -253,9 +276,7 @@ describe('Página Usuarios', () => {
       },
     });
 
-    await usuarioEvt.click(
-      await screen.findByRole('button', { name: 'Restablecer contraseña de cmedico' }, CARGA),
-    );
+    await elegirOpcion(usuarioEvt, 'cmedico', 'Restablecer contraseña');
     const modal = await screen.findByRole('dialog', { name: 'Restablecer contraseña' });
     expect(modal).toHaveTextContent('La cuenta está bloqueada: se desbloqueará.');
     await usuarioEvt.type(within(modal).getByLabelText('Nueva contraseña'), 'Nueva clave 2027');
@@ -286,9 +307,7 @@ describe('Página Usuarios', () => {
       },
     });
 
-    await usuarioEvt.click(
-      await screen.findByRole('button', { name: 'Desactivar cmedico' }, CARGA),
-    );
+    await elegirOpcion(usuarioEvt, 'cmedico', 'Desactivar');
     const modal = await screen.findByRole('dialog', { name: 'Desactivar usuario' });
     expect(modal).toHaveTextContent('se cerrarán sus sesiones abiertas');
     await usuarioEvt.click(within(modal).getByRole('button', { name: 'Desactivar' }));
@@ -300,18 +319,27 @@ describe('Página Usuarios', () => {
   it('la X y "Cancelar" cierran los modales sin guardar', async () => {
     const usuarioEvt = userEvent.setup();
     const { fetchSimulado } = abrirUsuarios();
-    const cerrarCon = async (boton: string, dialogo: string, nombre: string) => {
-      await usuarioEvt.click(await screen.findByRole('button', { name: boton }, CARGA));
+    const cerrarCon = async (abrir: () => Promise<void>, dialogo: string, nombre: string) => {
+      await abrir();
       const modal = await screen.findByRole('dialog', { name: dialogo });
       await usuarioEvt.click(within(modal).getAllByRole('button', { name: nombre })[0]!);
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     };
 
-    await cerrarCon('Nuevo usuario', 'Nuevo usuario', 'Cerrar');
-    await cerrarCon('Editar cmedico', 'Editar usuario', 'Cancelar');
-    await cerrarCon('Permisos de cmedico', 'Permisos del usuario', 'Cerrar');
-    await cerrarCon('Restablecer contraseña de cmedico', 'Restablecer contraseña', 'Cerrar');
-    await cerrarCon('Activar lapoyo', 'Activar usuario', 'Cerrar');
+    const nuevo = async () =>
+      usuarioEvt.click(await screen.findByRole('button', { name: 'Nuevo usuario' }, CARGA));
+    const opcion = (nombreUsuario: string, accion: string) => () =>
+      elegirOpcion(usuarioEvt, nombreUsuario, accion);
+
+    await cerrarCon(nuevo, 'Nuevo usuario', 'Cerrar');
+    await cerrarCon(opcion('cmedico', 'Editar'), 'Editar usuario', 'Cancelar');
+    await cerrarCon(opcion('cmedico', 'Permisos'), 'Permisos del usuario', 'Cerrar');
+    await cerrarCon(
+      opcion('cmedico', 'Restablecer contraseña'),
+      'Restablecer contraseña',
+      'Cerrar',
+    );
+    await cerrarCon(opcion('lapoyo', 'Activar'), 'Activar usuario', 'Cerrar');
 
     // Ninguna escritura a la API de usuarios
     expect(
