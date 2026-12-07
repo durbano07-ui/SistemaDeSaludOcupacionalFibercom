@@ -5,3 +5,4 @@ import { lazy } from 'react';
 export const PantallaReportes = lazy(() => import('./reportes/PantallaReportes'));
 export const PaginaEstadisticas = lazy(() => import('./admin/PaginaEstadisticas'));
 export const PaginaBases = lazy(() => import('./admin/PaginaBases'));
+export const PaginaUsuarios = lazy(() => import('./admin/PaginaUsuarios'));
