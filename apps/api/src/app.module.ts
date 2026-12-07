@@ -14,6 +14,7 @@ import { HistoriaClinicaModule } from './modules/historia-clinica/historia-clini
 import { PacientesModule } from './modules/pacientes/pacientes.module.js';
 import { ReportesModule } from './modules/reportes/reportes.module.js';
 import { SaludModule } from './modules/salud/salud.module.js';
+import { UsuariosModule } from './modules/usuarios/usuarios.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 
 @Global()
@@ -51,6 +52,7 @@ export class AppModule {
         AuthModule,
         HistoriaClinicaModule,
         SaludModule,
+        UsuariosModule,
         CatalogosModule,
         PacientesModule,
         AtencionesModule,
