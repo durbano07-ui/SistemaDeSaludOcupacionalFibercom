@@ -3,7 +3,9 @@ import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swa
 import {
   consultaRendimientoSchema,
   modulosSchema,
+  recursosSchema,
   rendimientoSchema,
+  rutasRendimientoSchema,
   usuariosActivosSchema,
 } from '@smo/shared';
 import type { z } from 'zod';
@@ -28,6 +30,26 @@ export class EstadisticasController {
     { rango }: z.output<typeof consultaRendimientoSchema>,
   ) {
     return this.estadisticas.tiempos(rango);
+  }
+
+  @Get('rendimiento/rutas')
+  @ApiOperation({ summary: 'Tiempos y errores por ruta de la API (en memoria, últimas 24 h)' })
+  @ApiOkResponse({ schema: esquemaOpenApi(rutasRendimientoSchema) })
+  rutas(
+    @Query(new ZodValidationPipe(consultaRendimientoSchema))
+    { rango }: z.output<typeof consultaRendimientoSchema>,
+  ) {
+    return this.estadisticas.rutas(rango);
+  }
+
+  @Get('rendimiento/recursos')
+  @ApiOperation({ summary: 'CPU, memoria y event loop del proceso de la API' })
+  @ApiOkResponse({ schema: esquemaOpenApi(recursosSchema) })
+  recursos(
+    @Query(new ZodValidationPipe(consultaRendimientoSchema))
+    { rango }: z.output<typeof consultaRendimientoSchema>,
+  ) {
+    return this.estadisticas.recursos(rango);
   }
 
   @Get('usuarios')

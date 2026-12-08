@@ -1,12 +1,21 @@
 import { Injectable } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import type { EstadoModulo, Modulos, Rendimiento, UsuariosActivos } from '@smo/shared';
+import type {
+  EstadoModulo,
+  Modulos,
+  RangoRendimiento,
+  Recursos,
+  Rendimiento,
+  RutasRendimiento,
+  UsuariosActivos,
+} from '@smo/shared';
 
 import { HORAS_DETRAS_DE_UTC, rangoUtc } from '../../common/hora-ecuador.js';
 import { PdfService } from '../../common/pdf/pdf.service.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { ReportesRepositorio } from '../reportes/reportes.repositorio.js';
+import { MonitorRecursos } from './monitor-recursos.js';
 import { RegistroRendimiento } from './registro-rendimiento.js';
 
 const DIA = 86_400_000;
@@ -19,13 +28,22 @@ export class EstadisticasService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly rendimiento: RegistroRendimiento,
+    private readonly monitor: MonitorRecursos,
     private readonly pdf: PdfService,
     private readonly jwt: JwtService,
     private readonly reportes: ReportesRepositorio,
   ) {}
 
-  tiempos(rango: '1h' | '24h'): Rendimiento {
+  tiempos(rango: RangoRendimiento): Rendimiento {
     return this.rendimiento.resumen(rango);
+  }
+
+  rutas(rango: RangoRendimiento): RutasRendimiento {
+    return this.rendimiento.rutas(rango);
+  }
+
+  recursos(rango: RangoRendimiento): Recursos {
+    return this.monitor.recursos(rango);
   }
 
   /**

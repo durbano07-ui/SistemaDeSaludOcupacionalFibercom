@@ -172,7 +172,7 @@ agregadas en SQL.
 | `GET /reportes/{registro-mensual,consolidado-anual,informe-trimestral,morbilidad,gestion}` · `GET /reportes/opciones` | `reportes`    |
 | `GET /reportes/{tipo}/excel` · `GET /reportes/{tipo}/pdf` (los 4 primeros; quedan en auditoría)                       | `reportes`    |
 | `GET /metas-sst` · `PUT /metas-sst/:indicador`                                                                        | `reportes`    |
-| `GET /admin/estadisticas/{rendimiento,usuarios,modulos}`                                                              | `supervision` |
+| `GET /admin/estadisticas/{rendimiento,usuarios,modulos}` · `GET /admin/estadisticas/rendimiento/{rutas,recursos}`     | `supervision` |
 
 - Fechas: los reportes agrupan por día/mes/trimestre de Ecuador con un desplazamiento FIJO de
   −5 h (`DATE_SUB(fecha, INTERVAL 5 HOUR)`), sin `CONVERT_TZ`.
