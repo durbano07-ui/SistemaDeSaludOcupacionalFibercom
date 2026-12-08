@@ -1,20 +1,21 @@
-import { Module } from '@nestjs/common';
-import { APP_INTERCEPTOR } from '@nestjs/core';
+import { type MiddlewareConsumer, Module, type NestModule } from '@nestjs/common';
 
 import { AuthModule } from '../auth/auth.module.js';
 import { ReportesModule } from '../reportes/reportes.module.js';
 import { EstadisticasController } from './estadisticas.controller.js';
 import { EstadisticasService } from './estadisticas.service.js';
+import { MedidorRendimiento } from './medidor-rendimiento.middleware.js';
+import { MonitorRecursos } from './monitor-recursos.js';
 import { RegistroRendimiento } from './registro-rendimiento.js';
-import { RendimientoInterceptor } from './rendimiento.interceptor.js';
 
 @Module({
   imports: [AuthModule, ReportesModule],
   controllers: [EstadisticasController],
-  providers: [
-    RegistroRendimiento,
-    EstadisticasService,
-    { provide: APP_INTERCEPTOR, useClass: RendimientoInterceptor },
-  ],
+  providers: [RegistroRendimiento, MonitorRecursos, EstadisticasService],
 })
-export class EstadisticasModule {}
+export class EstadisticasModule implements NestModule {
+  configure(consumer: MiddlewareConsumer): void {
+    // Todas las peticiones, también las de rutas que no existen
+    consumer.apply(MedidorRendimiento).forRoutes('*ruta');
+  }
+}
