@@ -9,8 +9,11 @@ import {
   modulosSchema,
   morbilidadSchema,
   opcionesReporteSchema,
+  type RangoRendimiento,
+  recursosSchema,
   registroMensualSchema,
   rendimientoSchema,
+  rutasRendimientoSchema,
   usuariosActivosSchema,
 } from '@smo/shared';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -133,10 +136,31 @@ export function useGuardarMetas() {
 
 const REFRESCO_MS = 30_000;
 
-export function useRendimiento(rango: '1h' | '24h') {
+export function useRendimiento(rango: RangoRendimiento) {
   return useQuery({
     queryKey: clavesReportes.admin('rendimiento', rango),
     queryFn: () => pedir(`/admin/estadisticas/rendimiento?rango=${rango}`, rendimientoSchema),
+    refetchInterval: REFRESCO_MS,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Tiempos y errores de cada ruta de la API. */
+export function useRutasRendimiento(rango: RangoRendimiento) {
+  return useQuery({
+    queryKey: clavesReportes.admin('rendimiento-rutas', rango),
+    queryFn: () =>
+      pedir(`/admin/estadisticas/rendimiento/rutas?rango=${rango}`, rutasRendimientoSchema),
+    refetchInterval: REFRESCO_MS,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** CPU, memoria y event loop del proceso de la API. */
+export function useRecursos(rango: RangoRendimiento) {
+  return useQuery({
+    queryKey: clavesReportes.admin('rendimiento-recursos', rango),
+    queryFn: () => pedir(`/admin/estadisticas/rendimiento/recursos?rango=${rango}`, recursosSchema),
     refetchInterval: REFRESCO_MS,
     placeholderData: keepPreviousData,
   });

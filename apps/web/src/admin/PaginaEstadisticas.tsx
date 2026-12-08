@@ -11,38 +11,10 @@ import {
 import { useState } from 'react';
 
 import { Grafico } from '../componentes/graficos/Grafico';
+import { TarjetaIndicador } from '../componentes/TarjetaIndicador';
 import { useModulos, useRendimiento, useUsuariosActivos } from '../lib/consultas-reportes';
 import { dayjs, formatearFechaHora, ZONA_HORARIA } from '../lib/fecha';
-
-/** 32,4 (coma decimal, como se escribe en Ecuador). */
-const ms = (valor: number | null | undefined) =>
-  valor === null || valor === undefined
-    ? '—'
-    : valor.toLocaleString('es-EC', { maximumFractionDigits: 1 });
-
-function TarjetaIndicador({
-  titulo,
-  valor,
-  detalle,
-  cargando,
-}: {
-  titulo: string;
-  valor: string;
-  detalle: string;
-  cargando: boolean;
-}) {
-  return (
-    <Tile className="smo-indicador">
-      <span className="smo-indicador__titulo">{titulo}</span>
-      {cargando ? (
-        <SkeletonText heading width="40%" />
-      ) : (
-        <strong className="smo-indicador__valor">{valor}</strong>
-      )}
-      <span className="smo-indicador__detalle">{detalle}</span>
-    </Tile>
-  );
-}
+import { decimal as ms } from '../lib/formato';
 
 /** Estadísticas del administrador: rendimiento, usuarios activos y módulos (refresco cada 30 s). */
 export default function PaginaEstadisticas() {

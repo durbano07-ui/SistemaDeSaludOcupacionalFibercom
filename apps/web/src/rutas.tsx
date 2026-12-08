@@ -17,6 +17,7 @@ import {
   PaginaBases,
   PaginaDepartamentos,
   PaginaEstadisticas,
+  PaginaRendimiento,
   PaginaUsuarios,
   PantallaReportes,
 } from './paginas-perezosas';
@@ -27,6 +28,7 @@ const PAGINAS_ADMIN: Record<string, ReactNode> = {
   bases: <PaginaBases />,
   'departamentos-cargos': <PaginaDepartamentos />,
   usuarios: <PaginaUsuarios />,
+  rendimiento: <PaginaRendimiento />,
 };
 
 function rutasDeOpciones(opciones: readonly OpcionNavegacion[]): RouteObject[] {
