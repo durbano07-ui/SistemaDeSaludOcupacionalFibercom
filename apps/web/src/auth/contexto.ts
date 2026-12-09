@@ -11,6 +11,8 @@ export interface ValorAuth {
   /** Usuario autenticado, o `null` si no hay sesión (o todavía se está recuperando). */
   usuario: UsuarioAutenticado | null;
   iniciarSesion: (datos: DatosLogin) => Promise<UsuarioAutenticado>;
+  /** Inicia sesión con el ID token que entrega Google. */
+  iniciarSesionGoogle: (credencial: string) => Promise<UsuarioAutenticado>;
   cerrarSesion: () => Promise<void>;
 }
 

@@ -21,6 +21,12 @@ Correo (receta y certificado al paciente): en desarrollo `pnpm db:up` levanta ta
 `SMTP_CONTRASENA`; en Gmail, una contraseña de aplicación). Sin `SMTP_HOST` la API arranca igual
 y el envío responde 503.
 
+Inicio de sesión con Google (opcional): cree en Google Cloud Console un ID de cliente OAuth de tipo
+«Aplicación web» con el origen autorizado `http://localhost:5173` y póngalo en `GOOGLE_CLIENT_ID`
+(`.env`) y en `VITE_GOOGLE_CLIENT_ID` (`apps/web/.env`, ver `apps/web/.env.example`). Solo pide
+nombre y correo, así que Google no exige verificar la aplicación. Sin estas variables el login
+funciona solo con usuario y contraseña.
+
 Si el puerto 3306 ya está ocupado (por ejemplo, por una MariaDB instalada en el sistema),
 cambie `DB_PUERTO_HOST=3307` y el puerto de `DATABASE_URL` en `.env`.
 
@@ -31,7 +37,7 @@ pnpm db:up
 ```
 
 Crea el contenedor `smo-mariadb` (MariaDB 11.4, base `smo_desarrollo`, usuario `smo`) y, la
-primera vez, carga los scripts `bd/01` a `bd/07` (30 tablas).
+primera vez, carga los scripts `bd/01` a `bd/08` (30 tablas).
 En una base recién creada, registre en Prisma que esas migraciones ya están aplicadas
 (después de `pnpm install`):
 
@@ -118,6 +124,11 @@ Cada commit pasa por lint-staged (ESLint + Prettier) y commitlint (Conventional 
 - `POST /api/v1/auth/login` → `{ accessToken, usuario }`; en la web el access token (JWT, 15 min)
   vive solo en memoria. El refresh token (7 días) viaja en la cookie HttpOnly `smo_renovacion`
   (`Path=/api/v1/auth`, `SameSite=Strict`) y en la base solo se guarda su SHA-256.
+- `POST /api/v1/auth/google` con `{ credencial }` (el ID token de Google) → la misma respuesta y
+  cookie que el login. El correo verificado por Google debe ser el de un usuario activo; la primera
+  vez se guarda su `google_id` y desde entonces la cuenta solo entra con ese Google (409 si es
+  otro). Respeta el bloqueo por intentos fallidos (423); 401 si no hay usuario activo con ese
+  correo; 503 sin `GOOGLE_CLIENT_ID`.
 - `POST /auth/refresh` rota el refresh token; reutilizar uno ya rotado revoca la sesión.
 - `POST /auth/logout` (idempotente) · `GET /auth/perfil`.
 - 5 intentos fallidos bloquean la cuenta 15 minutos (`MAX_INTENTOS`, `BLOQUEO_MINUTOS`).
