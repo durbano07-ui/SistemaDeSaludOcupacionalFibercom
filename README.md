@@ -25,7 +25,7 @@ pnpm db:up
 ```
 
 Crea el contenedor `smo-mariadb` (MariaDB 11.4, base `smo_desarrollo`, usuario `smo`) y, la
-primera vez, carga los scripts `bd/01` a `bd/06` (29 tablas).
+primera vez, carga los scripts `bd/01` a `bd/07` (30 tablas).
 En una base recién creada, registre en Prisma que esas migraciones ya están aplicadas
 (después de `pnpm install`):
 
@@ -36,6 +36,7 @@ pnpm --filter @smo/api exec prisma migrate resolve --applied 2_diagnosticos_adic
 pnpm --filter @smo/api exec prisma migrate resolve --applied 3_metas_sst
 pnpm --filter @smo/api exec prisma migrate resolve --applied 4_tipos_evento_grupos
 pnpm --filter @smo/api exec prisma migrate resolve --applied 5_medicamento_texto
+pnpm --filter @smo/api exec prisma migrate resolve --applied 6_envio_documentos
 ```
 
 En una base que ya existía, aplique los scripts nuevos de `bd/` en orden (por ejemplo
