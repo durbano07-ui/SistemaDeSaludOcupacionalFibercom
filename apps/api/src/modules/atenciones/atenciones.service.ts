@@ -101,17 +101,21 @@ export class AtencionesService {
   }
 
   /**
-   * Genera el PDF de la receta o del certificado y lo envía al correo indicado. Cada intento
-   * queda en envio_documento (enviado o fallido) y en la auditoría.
+   * Genera el PDF de la receta o del certificado y lo envía al correo registrado del paciente.
+   * Cada intento queda en envio_documento (enviado o fallido) y en la auditoría.
    */
   async enviarDocumento(
     idAtencion: number,
-    { tipo, correo }: EnvioDocumento,
+    { tipo }: EnvioDocumento,
     idUsuario: number,
   ): Promise<EnvioRespuesta> {
     const detalle = await this.consultas.detalle(idAtencion); // 404 si no existe
     if (tipo === 'receta' ? !detalle.receta : !detalle.certificado) {
       throw new ConflictException(`La atención no tiene ${tipo}`);
+    }
+    const correo = detalle.paciente.correo;
+    if (!correo) {
+      throw new ConflictException('El paciente no tiene correo registrado');
     }
     // Antes de generar el PDF: sin servidor de correo no hay nada que intentar
     if (!this.correo.configurado()) {

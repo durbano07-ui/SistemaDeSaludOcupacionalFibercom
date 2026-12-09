@@ -7,38 +7,16 @@ const mensajes = (resultado: { error?: { issues: { path: PropertyKey[]; message:
   Object.fromEntries((resultado.error?.issues ?? []).map((i) => [i.path.join('.'), i.message]));
 
 describe('envioDocumentoSchema', () => {
-  it('acepta una receta y quita los espacios del correo', () => {
-    expect(
-      envioDocumentoSchema.parse({ tipo: 'receta', correo: '  ana.perez@fibercom.ec ' }),
-    ).toEqual({ tipo: 'receta', correo: 'ana.perez@fibercom.ec' });
-  });
-
-  it('exige el correo', () => {
-    expect(mensajes(envioDocumentoSchema.safeParse({ tipo: 'receta', correo: '   ' }))).toEqual({
-      correo: 'Ingresa el correo',
-    });
-    expect(mensajes(envioDocumentoSchema.safeParse({ tipo: 'receta' }))).toEqual({
-      correo: 'Ingresa el correo',
-    });
-  });
-
-  it('rechaza un correo mal escrito', () => {
-    expect(
-      mensajes(envioDocumentoSchema.safeParse({ tipo: 'certificado', correo: 'ana@' })),
-    ).toEqual({ correo: 'El correo no es válido' });
-  });
-
-  it('el correo tiene como máximo 150 caracteres', () => {
-    const largo = `${'a'.repeat(140)}@fibercom.ec`;
-    expect(mensajes(envioDocumentoSchema.safeParse({ tipo: 'receta', correo: largo }))).toEqual({
-      correo: 'Máximo 150 caracteres',
+  it('solo lleva el tipo: el correo es el registrado del paciente', () => {
+    expect(envioDocumentoSchema.parse({ tipo: 'receta', correo: 'otro@ejemplo.ec' })).toEqual({
+      tipo: 'receta',
     });
   });
 
   it('solo se envía la receta o el certificado', () => {
-    expect(
-      mensajes(envioDocumentoSchema.safeParse({ tipo: 'historia', correo: 'ana@fibercom.ec' })),
-    ).toEqual({ tipo: 'Elige receta o certificado' });
+    expect(mensajes(envioDocumentoSchema.safeParse({ tipo: 'historia' }))).toEqual({
+      tipo: 'Elige receta o certificado',
+    });
   });
 });
 

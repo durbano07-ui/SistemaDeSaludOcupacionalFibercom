@@ -11,14 +11,9 @@ export const NOMBRES_DOCUMENTO: Record<TipoDocumento, string> = {
   certificado: 'Certificado médico',
 };
 
+/** Cuerpo de `POST /atenciones/:id/enviar`: se envía al correo registrado del paciente. */
 export const envioDocumentoSchema = z.object({
   tipo: tipoDocumentoSchema,
-  correo: z
-    .string({ error: 'Ingresa el correo' })
-    .trim()
-    .min(1, 'Ingresa el correo')
-    .max(150, 'Máximo 150 caracteres')
-    .pipe(z.email('El correo no es válido')),
 });
 export type EnvioDocumentoEntrada = z.input<typeof envioDocumentoSchema>;
 export type EnvioDocumento = z.output<typeof envioDocumentoSchema>;
