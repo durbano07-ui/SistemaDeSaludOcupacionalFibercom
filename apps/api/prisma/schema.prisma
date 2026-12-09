@@ -286,6 +286,7 @@ model Usuario {
   totpSecreto               String?                         @map("totp_secreto") @db.VarChar(255)
   totpActivo                Boolean                         @default(false) @map("totp_activo")
   codigoMedico              String?                         @map("codigo_medico") @db.VarChar(20)
+  googleId                  String?                         @unique(map: "uk_usuario_google_id") @map("google_id") @db.VarChar(255)
   ultimoAcceso              DateTime?                       @map("ultimo_acceso") @db.DateTime(0)
   estado                    UsuarioEstado                   @default(activo)
   creadoEn                  DateTime                        @default(now()) @map("creado_en") @db.DateTime(0)
