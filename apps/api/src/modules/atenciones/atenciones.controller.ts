@@ -86,9 +86,9 @@ export class AtencionesController {
   @ApiOperation({
     summary: 'Envía la receta o el certificado de la atención al correo del paciente',
     description:
-      'Genera el PDF y lo adjunta. 404 si la atención no existe; 409 si no tiene ese documento; ' +
-      '503 si el correo no está configurado; 502 si el servidor de correo lo rechaza (el ' +
-      'intento queda registrado como fallido).',
+      'Genera el PDF y lo envía al correo registrado del paciente. 404 si la atención no existe; ' +
+      '409 si no tiene ese documento o el paciente no tiene correo; 503 si el correo no está ' +
+      'configurado; 502 si el servidor de correo lo rechaza (el intento queda como fallido).',
   })
   @ApiBody({ schema: esquemaOpenApi(envioDocumentoSchema, 'input') })
   @ApiCreatedResponse({ schema: esquemaOpenApi(envioRespuestaSchema) })

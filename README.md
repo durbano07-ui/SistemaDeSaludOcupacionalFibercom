@@ -166,10 +166,12 @@ certificado listos para imprimir.
 - Alergias: si un medicamento coincide con `historia_clinica.alergias`, la API responde 422 hasta
   que llegue `recetarDeTodosModos: true`; la advertencia queda en `receta_medica.advertencias`.
 - Envío por correo: la API genera el PDF de la receta o del certificado (`documentos-pdf.ts`, mismo
-  formato que el impreso) y lo envía por SMTP. Cada intento queda en `envio_documento` (`enviado`
+  formato que el impreso) y lo envía por SMTP al correo registrado del paciente (el médico no lo
+  escribe). Cada intento queda en `envio_documento` (`enviado`
   o `fallido`, con el motivo) y en la auditoría (`enviar`); la atención muestra "Receta enviada" /
   "Certificado enviado" con el último envío correcto. Respuestas: 409 si la atención no tiene ese
-  documento, 503 si no hay SMTP configurado y 502 si el servidor de correo lo rechaza.
+  documento o el paciente no tiene correo, 503 si no hay SMTP configurado y 502 si el servidor de
+  correo lo rechaza.
 - Fechas: instantes en UTC en la base y hora de Ecuador en la interfaz; columnas DATE como
   'AAAA-MM-DD' sin conversión. Las reglas compartidas viven en `packages/shared/src/atenciones`.
 

@@ -822,14 +822,14 @@ describe('Enviar receta y certificado por correo', () => {
     expect(within(tabla).queryByText('Certificado enviado')).toBeNull();
   });
 
-  it('envía la receta al correo del paciente y lo confirma', async () => {
+  it('envía la receta al correo registrado del paciente y lo confirma', async () => {
     const usuario = userEvent.setup();
     let cuerpo: unknown;
     abrirConReceta({}, detalleAtencion(), {
       'POST /api/v1/atenciones/2/enviar': (init?: RequestInit) => {
         cuerpo = JSON.parse(String(init?.body));
         return Response.json(
-          { tipo: 'receta', correo: 'otro@ejemplo.ec', fecha: '2026-11-12T15:30:00.000Z' },
+          { tipo: 'receta', correo: 'luis.chimbo@fibercom.ec', fecha: '2026-11-12T15:30:00.000Z' },
           { status: 201 },
         );
       },
@@ -839,30 +839,40 @@ describe('Enviar receta y certificado por correo', () => {
     const receta = await screen.findByRole('dialog', { name: 'Receta médica' });
     await usuario.click(await within(receta).findByRole('button', { name: 'Enviar por correo' }));
 
-    const formulario = await screen.findByRole('dialog', { name: 'Enviar receta por correo' });
-    expect(formulario).toHaveTextContent(
-      'Se enviará la receta médica ATE-2026-0002 en PDF a Luis Alberto Chimbo Guamán.',
+    // Confirmación: el médico no escribe el correo, se usa el registrado
+    const confirmacion = await screen.findByRole('dialog', { name: 'Enviar receta por correo' });
+    expect(confirmacion).toHaveTextContent(
+      'Se enviará la receta médica ATE-2026-0002 en PDF a Luis Alberto Chimbo Guamán, a su correo registrado: luis.chimbo@fibercom.ec',
     );
-    // Propone el correo registrado; se puede cambiar
-    const correo = within(formulario).getByLabelText('Correo del paciente');
-    expect(correo).toHaveValue('luis.chimbo@fibercom.ec');
-    await usuario.clear(correo);
-    await usuario.type(correo, 'otro@ejemplo.ec');
-    await usuario.click(within(formulario).getByRole('button', { name: 'Enviar' }));
+    expect(within(confirmacion).queryByRole('textbox')).toBeNull();
+    await usuario.click(within(confirmacion).getByRole('button', { name: 'Enviar' }));
 
     // Vuelve a la receta con el aviso
     const deNuevo = await screen.findByRole('dialog', { name: 'Receta médica' });
     expect(await within(deNuevo).findByRole('status')).toHaveTextContent(
-      'Receta enviadaSe envió a otro@ejemplo.ec.',
+      'Receta enviadaSe envió a luis.chimbo@fibercom.ec.',
     );
-    expect(cuerpo).toEqual({ tipo: 'receta', correo: 'otro@ejemplo.ec' });
+    expect(cuerpo).toEqual({ tipo: 'receta' });
   });
 
-  it('valida el correo y muestra el error de la API sin cerrar el formulario', async () => {
+  it('sin correo registrado avisa y no deja enviar', async () => {
     const usuario = userEvent.setup();
     const sinCorreo = detalleAtencion();
     sinCorreo.paciente.correo = null;
-    abrirConReceta({}, sinCorreo, {
+    abrirConReceta({}, sinCorreo);
+
+    await usuario.click(await screen.findByRole('link', { name: 'Ver receta' }));
+    const receta = await screen.findByRole('dialog', { name: 'Receta médica' });
+    await usuario.click(await within(receta).findByRole('button', { name: 'Enviar por correo' }));
+    const confirmacion = await screen.findByRole('dialog', { name: 'Enviar receta por correo' });
+
+    expect(confirmacion).toHaveTextContent('El paciente no tiene correo registrado');
+    expect(within(confirmacion).getByRole('button', { name: 'Enviar' })).toBeDisabled();
+  });
+
+  it('muestra el error de la API sin cerrar la confirmación', async () => {
+    const usuario = userEvent.setup();
+    abrirConReceta({}, detalleAtencion(), {
       'POST /api/v1/atenciones/2/enviar': () =>
         Response.json(
           {
@@ -877,21 +887,11 @@ describe('Enviar receta y certificado por correo', () => {
     await usuario.click(await screen.findByRole('link', { name: 'Ver receta' }));
     const receta = await screen.findByRole('dialog', { name: 'Receta médica' });
     await usuario.click(await within(receta).findByRole('button', { name: 'Enviar por correo' }));
-    const formulario = await screen.findByRole('dialog', { name: 'Enviar receta por correo' });
+    const confirmacion = await screen.findByRole('dialog', { name: 'Enviar receta por correo' });
+    await usuario.click(within(confirmacion).getByRole('button', { name: 'Enviar' }));
 
-    // Sin correo registrado: avisa y exige escribirlo
-    expect(formulario).toHaveTextContent('El paciente no tiene correo registrado');
-    await usuario.click(within(formulario).getByRole('button', { name: 'Enviar' }));
-    expect(await within(formulario).findByText('Ingresa el correo')).toBeInTheDocument();
-
-    await usuario.type(within(formulario).getByLabelText('Correo del paciente'), 'luis@');
-    await usuario.click(within(formulario).getByRole('button', { name: 'Enviar' }));
-    expect(await within(formulario).findByText('El correo no es válido')).toBeInTheDocument();
-
-    await usuario.type(within(formulario).getByLabelText('Correo del paciente'), 'ejemplo.ec');
-    await usuario.click(within(formulario).getByRole('button', { name: 'Enviar' }));
-    expect(await within(formulario).findByText('No se envió el correo')).toBeInTheDocument();
-    expect(formulario).toHaveTextContent('No se pudo enviar el correo. Inténtalo de nuevo.');
+    expect(await within(confirmacion).findByText('No se envió el correo')).toBeInTheDocument();
+    expect(confirmacion).toHaveTextContent('No se pudo enviar el correo. Inténtalo de nuevo.');
   });
 
   it('avisa si el documento ya se había enviado', async () => {
@@ -913,9 +913,9 @@ describe('Enviar receta y certificado por correo', () => {
     ).toBeInTheDocument();
 
     await usuario.click(within(receta).getByRole('button', { name: 'Enviar por correo' }));
-    const formulario = await screen.findByRole('dialog', { name: 'Enviar receta por correo' });
-    expect(formulario).toHaveTextContent('Ya se envió');
-    expect(formulario).toHaveTextContent('Se enviará otra vez.');
+    const confirmacion = await screen.findByRole('dialog', { name: 'Enviar receta por correo' });
+    expect(confirmacion).toHaveTextContent('Ya se envió');
+    expect(confirmacion).toHaveTextContent('Se enviará otra vez.');
   });
 
   it('sin el permiso "atenciones" no aparece "Enviar por correo"', async () => {
