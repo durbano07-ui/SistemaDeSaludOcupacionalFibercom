@@ -1,4 +1,10 @@
-import { type DatosLogin, respuestaLoginSchema, type UsuarioAutenticado } from '@smo/shared';
+import {
+  type DatosLogin,
+  type DatosLoginGoogle,
+  type RespuestaLogin,
+  respuestaLoginSchema,
+  type UsuarioAutenticado,
+} from '@smo/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Outlet, useNavigate } from 'react-router';
@@ -48,12 +54,26 @@ export function ProveedorAuth() {
     return () => alExpirarSesion(null);
   }, [terminar]);
 
-  const iniciarSesion = useCallback(async (datos: DatosLogin): Promise<UsuarioAutenticado> => {
-    const respuesta = await enviar('/auth/login', respuestaLoginSchema, datos);
+  const abrir = useCallback((respuesta: RespuestaLogin): UsuarioAutenticado => {
     establecerAccessToken(respuesta.accessToken);
     setSesion({ estado: 'autenticado', usuario: respuesta.usuario });
     return respuesta.usuario;
   }, []);
+
+  const iniciarSesion = useCallback(
+    async (datos: DatosLogin) => abrir(await enviar('/auth/login', respuestaLoginSchema, datos)),
+    [abrir],
+  );
+
+  const iniciarSesionGoogle = useCallback(
+    async (credencial: string) =>
+      abrir(
+        await enviar('/auth/google', respuestaLoginSchema, {
+          credencial,
+        } satisfies DatosLoginGoogle),
+      ),
+    [abrir],
+  );
 
   const cerrarSesion = useCallback(async () => {
     // Al salir a propósito no quedan datos clínicos en el navegador. (Si la sesión caduca sola,
@@ -73,9 +93,10 @@ export function ProveedorAuth() {
       sesion,
       usuario: sesion.estado === 'autenticado' ? sesion.usuario : null,
       iniciarSesion,
+      iniciarSesionGoogle,
       cerrarSesion,
     }),
-    [sesion, iniciarSesion, cerrarSesion],
+    [sesion, iniciarSesion, iniciarSesionGoogle, cerrarSesion],
   );
 
   return (

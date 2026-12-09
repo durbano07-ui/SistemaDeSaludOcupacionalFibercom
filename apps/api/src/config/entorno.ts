@@ -25,6 +25,7 @@ export const entornoSchema = z.object({
   MAX_INTENTOS: z.coerce.number().int().min(1).max(20).default(5),
   BLOQUEO_MINUTOS: z.coerce.number().int().min(1).max(1440).default(15),
   JWT_REFRESH_SECRET: z.string().min(32, 'debe tener al menos 32 caracteres'),
+  GOOGLE_CLIENT_ID: z.string().min(1).optional(),
   TOTP_ENCRYPTION_KEY: z
     .base64('debe estar en base64')
     .refine((clave) => Buffer.from(clave, 'base64').length === 32, 'debe codificar 32 bytes'),

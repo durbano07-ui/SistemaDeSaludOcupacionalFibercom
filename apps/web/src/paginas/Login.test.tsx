@@ -13,6 +13,8 @@ import {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+  delete window.google;
 });
 
 async function abrirLogin(respuestaLogin: () => Response | Promise<Response>) {
@@ -135,5 +137,83 @@ describe('Pantalla de login', () => {
 
     expect(await screen.findByRole('heading', { name: 'Estadísticas' })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/admin/estadisticas');
+  });
+});
+
+describe('Iniciar sesión con Google', () => {
+  /** Google falso: dibuja un botón que, al pulsarlo, entrega la credencial como lo haría Google. */
+  function simularGoogle() {
+    let callback: (respuesta: { credential: string }) => void = () => undefined;
+    const initialize = vi.fn((opciones: { callback: typeof callback }) => {
+      callback = opciones.callback;
+    });
+    window.google = {
+      accounts: {
+        id: {
+          initialize,
+          renderButton: (contenedor: HTMLElement) => {
+            const boton = document.createElement('button');
+            boton.type = 'button';
+            boton.textContent = 'Continuar con Google';
+            boton.onclick = () => callback({ credential: 'id-token-de-google' });
+            contenedor.append(boton);
+          },
+        },
+      },
+    };
+    return initialize;
+  }
+
+  it('sin VITE_GOOGLE_CLIENT_ID no aparece el botón', async () => {
+    vi.stubEnv('VITE_GOOGLE_CLIENT_ID', '');
+    simularGoogle();
+    await abrirLogin(() => sesionDe(USUARIO_MEDICO));
+
+    expect(screen.queryByRole('button', { name: 'Continuar con Google' })).toBeNull();
+  });
+
+  it('envía la credencial de Google a la API y entra', async () => {
+    vi.stubEnv('VITE_GOOGLE_CLIENT_ID', 'cliente.apps.googleusercontent.com');
+    const initialize = simularGoogle();
+    let cuerpo: unknown;
+    const { router } = renderizarEn('/login', {
+      respuestas: {
+        'POST /api/v1/auth/google': (init?: RequestInit) => {
+          cuerpo = JSON.parse(String(init?.body));
+          return sesionDe(USUARIO_MEDICO);
+        },
+      },
+    });
+    const usuario = userEvent.setup();
+
+    await usuario.click(await screen.findByRole('button', { name: 'Continuar con Google' }));
+
+    expect(await screen.findByRole('button', { name: 'Pacientes' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toMatch(/^\/medico/);
+    expect(cuerpo).toEqual({ credencial: 'id-token-de-google' });
+    expect(initialize).toHaveBeenCalledWith(
+      expect.objectContaining({ client_id: 'cliente.apps.googleusercontent.com' }),
+    );
+  });
+
+  it('si el correo de Google no es de ningún usuario lo explica', async () => {
+    vi.stubEnv('VITE_GOOGLE_CLIENT_ID', 'cliente.apps.googleusercontent.com');
+    simularGoogle();
+    renderizarEn('/login', {
+      respuestas: {
+        'POST /api/v1/auth/google': () =>
+          problema(
+            401,
+            'No hay un usuario activo con esa cuenta de Google. Consulta con el administrador.',
+          ),
+      },
+    });
+    const usuario = userEvent.setup();
+
+    await usuario.click(await screen.findByRole('button', { name: 'Continuar con Google' }));
+
+    const alerta = await notificacion();
+    expect(alerta).toHaveTextContent('Cuenta de Google no registrada');
+    expect(alerta).toHaveTextContent('No hay un usuario activo con esa cuenta de Google.');
   });
 });

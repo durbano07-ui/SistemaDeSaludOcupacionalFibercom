@@ -23,6 +23,8 @@ import {
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import {
   type DatosLogin,
+  type DatosLoginGoogle,
+  loginGoogleSchema,
   loginSchema,
   type Perfil,
   perfilSchema,
@@ -67,6 +69,29 @@ export class AuthController {
     @Res({ passthrough: true }) respuesta: Response,
   ): Promise<RespuestaLogin> {
     return this.emitir(await this.authService.login(datos), respuesta);
+  }
+
+  @Publico()
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ login: { limit: 10, ttl: 60_000 } })
+  @Post('google')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Inicia sesión con Google',
+    description:
+      'Recibe el ID token de Google Identity Services. El correo verificado por Google debe ser ' +
+      'el de un usuario activo; la primera vez la cuenta queda vinculada a ese Google. Igual que ' +
+      'el login: access token y cookie de renovación. 401 sin usuario activo o credencial no ' +
+      'válida; 409 si la cuenta ya está vinculada a otro Google; 423 si está bloqueada; 503 sin ' +
+      '`GOOGLE_CLIENT_ID`.',
+  })
+  @ApiBody({ schema: esquemaOpenApi(loginGoogleSchema, 'input') })
+  @ApiOkResponse({ schema: esquemaOpenApi(respuestaLoginSchema) })
+  async loginGoogle(
+    @Body(new ZodValidationPipe(loginGoogleSchema)) { credencial }: DatosLoginGoogle,
+    @Res({ passthrough: true }) respuesta: Response,
+  ): Promise<RespuestaLogin> {
+    return this.emitir(await this.authService.loginGoogle(credencial), respuesta);
   }
 
   @Publico()

@@ -10,10 +10,11 @@ import {
   Stack,
   TextInput,
 } from '@carbon/react';
-import { type DatosLogin, loginSchema } from '@smo/shared';
+import { type DatosLogin, loginSchema, type UsuarioAutenticado } from '@smo/shared';
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 
+import { BotonGoogle } from '../auth/BotonGoogle';
 import { inicioDeRol } from '../auth/contexto';
 import { useAuth } from '../auth/useAuth';
 import { Logo } from '../componentes/Logo';
@@ -39,7 +40,18 @@ function textoIntentos(restantes: unknown): string {
     : `Te quedan ${restantes} intentos antes de que la cuenta se bloquee.`;
 }
 
-function avisoDeError(error: unknown): { aviso: Aviso; bloqueadoHasta?: Date } {
+function avisoDeError(error: unknown, conGoogle = false): { aviso: Aviso; bloqueadoHasta?: Date } {
+  if (conGoogle && error instanceof ErrorApi && (error.status === 401 || error.status === 409)) {
+    return {
+      aviso: {
+        titulo:
+          error.status === 401
+            ? 'Cuenta de Google no registrada'
+            : 'Cuenta vinculada a otro Google',
+        detalle: error.detalle ?? 'Consulta con el administrador.',
+      },
+    };
+  }
   if (!(error instanceof ErrorApi)) {
     return {
       aviso: {
@@ -90,11 +102,12 @@ function avisoDeError(error: unknown): { aviso: Aviso; bloqueadoHasta?: Date } {
 
 /** Pantalla de inicio de sesión. */
 export function Login() {
-  const { iniciarSesion } = useAuth();
+  const { iniciarSesion, iniciarSesionGoogle } = useAuth();
   const navegar = useNavigate();
   const ubicacion = useLocation();
   const [aviso, setAviso] = useState<Aviso | null>(null);
   const [bloqueadoHasta, setBloqueadoHasta] = useState<Date | null>(null);
+  const [entrandoConGoogle, setEntrandoConGoogle] = useState(false);
 
   const {
     register,
@@ -118,19 +131,29 @@ export function Login() {
 
   const bloqueado = bloqueadoHasta !== null;
 
-  const entrar = async (datos: DatosLogin) => {
+  /** Abre la sesión (con contraseña o con Google) y lleva a la página pedida o a la del rol. */
+  const abrirSesion = async (abrir: () => Promise<UsuarioAutenticado>, conGoogle: boolean) => {
     setAviso(null);
     try {
-      const usuario = await iniciarSesion(datos);
+      const usuario = await abrir();
       const desde = (ubicacion.state as { desde?: string } | null)?.desde;
       await navegar(desde && desde !== '/' ? desde : inicioDeRol(usuario.rol.codigo), {
         replace: true,
       });
     } catch (error) {
-      const resultado = avisoDeError(error);
+      const resultado = avisoDeError(error, conGoogle);
       setAviso(resultado.aviso);
       if (resultado.bloqueadoHasta) setBloqueadoHasta(resultado.bloqueadoHasta);
     }
+  };
+
+  const entrar = (datos: DatosLogin) => abrirSesion(() => iniciarSesion(datos), false);
+
+  const entrarConGoogle = (credencial: string) => {
+    setEntrandoConGoogle(true);
+    void abrirSesion(() => iniciarSesionGoogle(credencial), true).finally(() =>
+      setEntrandoConGoogle(false),
+    );
   };
 
   const faltanDatos = () =>
@@ -181,10 +204,24 @@ export function Login() {
               <Button
                 type="submit"
                 className="smo-login__boton"
-                disabled={isSubmitting || bloqueado}
+                disabled={isSubmitting || bloqueado || entrandoConGoogle}
               >
                 {isSubmitting ? <InlineLoading description="Verificando…" /> : 'Iniciar sesión'}
               </Button>
+              {!bloqueado && (
+                <>
+                  {entrandoConGoogle && <InlineLoading description="Entrando con Google…" />}
+                  <BotonGoogle
+                    onCredencial={entrarConGoogle}
+                    onError={() =>
+                      setAviso({
+                        titulo: 'No se pudo cargar Google',
+                        detalle: 'Revisa tu conexión o entra con tu usuario y contraseña.',
+                      })
+                    }
+                  />
+                </>
+              )}
               <p className="smo-login__ayuda">
                 ¿Olvidaste tu contraseña? Pide al administrador que la restablezca.
               </p>

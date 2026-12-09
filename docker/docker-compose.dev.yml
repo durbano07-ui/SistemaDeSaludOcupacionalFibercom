@@ -31,6 +31,7 @@ services:
       - ../bd/05-tipos-evento-grupos.sql:/docker-entrypoint-initdb.d/05-tipos-evento-grupos.sql:ro
       - ../bd/06-medicamento-texto.sql:/docker-entrypoint-initdb.d/06-medicamento-texto.sql:ro
       - ../bd/07-envio-documentos.sql:/docker-entrypoint-initdb.d/07-envio-documentos.sql:ro
+      - ../bd/08-login-google.sql:/docker-entrypoint-initdb.d/08-login-google.sql:ro
       - ./99-base-pruebas.sh:/docker-entrypoint-initdb.d/99-base-pruebas.sh:ro
     healthcheck:
       test: ['CMD', 'healthcheck.sh', '--connect', '--innodb_initialized']
