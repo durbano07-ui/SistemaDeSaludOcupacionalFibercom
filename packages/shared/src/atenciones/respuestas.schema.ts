@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { cie10Schema } from '../catalogos/catalogo.schema.js';
 import { fechaSchema, mesSchema } from '../fechas/fechas.js';
 import { tipoAtencionSchema, tipoEventoSchema } from './atencion.schema.js';
+import { envioRealizadoSchema } from './envio.schema.js';
 
 /** Fila de las tablas "Atenciones" y "Consultas anteriores". */
 export const atencionListadaSchema = z.object({
@@ -23,6 +24,8 @@ export const atencionListadaSchema = z.object({
   /** Diagnósticos adicionales, en orden. */
   diagnosticosAdicionales: z.array(cie10Schema),
   tieneReceta: z.boolean(),
+  recetaEnviada: envioRealizadoSchema.nullable(),
+  certificadoEnviado: envioRealizadoSchema.nullable(),
   tieneCertificado: z.boolean(),
 });
 export type AtencionListada = z.infer<typeof atencionListadaSchema>;
@@ -113,6 +116,7 @@ export const atencionDetalleSchema = z.object({
     alergias: z.string().nullable(),
     /** Número de historia clínica, o null si el paciente todavía no tiene una. */
     numeroHistoria: z.string().nullable(),
+    correo: z.string().nullable(),
   }),
   medico: z.object({
     nombres: z.string(),
@@ -163,5 +167,7 @@ export const atencionDetalleSchema = z.object({
       observacion: z.string().nullable(),
     })
     .nullable(),
+  recetaEnviada: envioRealizadoSchema.nullable(),
+  certificadoEnviado: envioRealizadoSchema.nullable(),
 });
 export type AtencionDetalle = z.infer<typeof atencionDetalleSchema>;

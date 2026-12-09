@@ -15,6 +15,7 @@ import {
   fechaLocal,
   fechaSchema,
   NOMBRES_TIPO_EVENTO,
+  type TipoDocumento,
 } from '@smo/shared';
 import { type ReactNode, useState } from 'react';
 
@@ -23,7 +24,6 @@ import { ErrorApi } from '../lib/api';
 import { useAtencionDetalle, useEmitirCertificado } from '../lib/consultas-medico';
 import { formatearDia, formatearFechaHora } from '../lib/fecha';
 import { useFormulario } from '../lib/formulario';
-import type { TipoDocumento } from './ModalDocumento';
 
 // "Ver atención" (pestaña Consultas anteriores): todo lo registrado en una atención, solo lectura.
 // Desde aquí se abren la receta y el certificado, si la atención los tiene; si no tiene

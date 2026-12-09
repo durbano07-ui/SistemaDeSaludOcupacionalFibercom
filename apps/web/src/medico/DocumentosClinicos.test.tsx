@@ -28,6 +28,7 @@ const detalle: AtencionDetalle = {
     base: 'Guaranda',
     alergias: null,
     numeroHistoria: 'HC-000005',
+    correo: null,
   },
   medico: { nombres: 'Carlos', apellidos: 'Médico', cedula: '0200000016', codigoMedico: null },
   evolucion: {
@@ -51,6 +52,8 @@ const detalle: AtencionDetalle = {
     fechaFin: '2026-11-27',
     observacion: null,
   },
+  recetaEnviada: null,
+  certificadoEnviado: null,
 };
 
 describe('Certificado', () => {

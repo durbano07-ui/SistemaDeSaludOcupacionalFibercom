@@ -52,6 +52,8 @@ function atencionListada(n: number): AtencionListada {
     diagnosticosAdicionales: n === 3 ? [{ codigo: 'R51', descripcion: 'Cefalea' }] : [],
     tieneReceta: n % 2 === 0,
     tieneCertificado: n === 3,
+    recetaEnviada: null,
+    certificadoEnviado: null,
   };
 }
 
@@ -609,6 +611,7 @@ function detalleAtencion(): AtencionDetalle {
       base: 'Guaranda',
       alergias: null,
       numeroHistoria: null,
+      correo: 'luis.chimbo@fibercom.ec',
     },
     medico: { nombres: 'Carlos', apellidos: 'Médico', cedula: '0200000016', codigoMedico: null },
     evolucion: {
@@ -642,6 +645,8 @@ function detalleAtencion(): AtencionDetalle {
       ],
     },
     certificado: null,
+    recetaEnviada: null,
+    certificadoEnviado: null,
   };
 }
 
@@ -786,6 +791,149 @@ describe('Pestaña Consultas anteriores', () => {
     const modal = await screen.findByRole('dialog', { name: 'Detalle de la atención' });
     expect(await within(modal).findByText('DOLOR LUMBAR')).toBeInTheDocument();
     expect(within(modal).queryByRole('button', { name: 'Emitir certificado' })).toBeNull();
+  });
+});
+
+describe('Enviar receta y certificado por correo', () => {
+  /** Pestaña Atenciones con la atención 2 (con receta) y su detalle. */
+  function abrirConReceta(
+    listada: Partial<AtencionListada> = {},
+    detalle: AtencionDetalle = detalleAtencion(),
+    respuestas = {},
+  ) {
+    abrirPaciente(resumen(), {
+      [`/api/v1/pacientes/5/atenciones?mes=${MES}`]: () =>
+        Response.json({ mes: MES, atenciones: [{ ...atencionListada(2), ...listada }] }),
+      '/api/v1/atenciones/2': () => Response.json(detalle),
+      ...respuestas,
+    });
+  }
+
+  it('la tabla marca "Receta enviada" con la fecha y el correo', async () => {
+    abrirConReceta({
+      recetaEnviada: { correo: 'luis.chimbo@fibercom.ec', fecha: '2026-11-12T15:30:00.000Z' },
+    });
+
+    const tabla = await screen.findByRole('table', { name: /Atenciones de/ });
+    // Al pasar el ratón: cuándo y a qué correo
+    expect(
+      within(tabla).getByTitle('Receta enviada el 12/11/2026 10:30 a luis.chimbo@fibercom.ec'),
+    ).toHaveTextContent('Receta enviada');
+    expect(within(tabla).queryByText('Certificado enviado')).toBeNull();
+  });
+
+  it('envía la receta al correo del paciente y lo confirma', async () => {
+    const usuario = userEvent.setup();
+    let cuerpo: unknown;
+    abrirConReceta({}, detalleAtencion(), {
+      'POST /api/v1/atenciones/2/enviar': (init?: RequestInit) => {
+        cuerpo = JSON.parse(String(init?.body));
+        return Response.json(
+          { tipo: 'receta', correo: 'otro@ejemplo.ec', fecha: '2026-11-12T15:30:00.000Z' },
+          { status: 201 },
+        );
+      },
+    });
+
+    await usuario.click(await screen.findByRole('link', { name: 'Ver receta' }));
+    const receta = await screen.findByRole('dialog', { name: 'Receta médica' });
+    await usuario.click(await within(receta).findByRole('button', { name: 'Enviar por correo' }));
+
+    const formulario = await screen.findByRole('dialog', { name: 'Enviar receta por correo' });
+    expect(formulario).toHaveTextContent(
+      'Se enviará la receta médica ATE-2026-0002 en PDF a Luis Alberto Chimbo Guamán.',
+    );
+    // Propone el correo registrado; se puede cambiar
+    const correo = within(formulario).getByLabelText('Correo del paciente');
+    expect(correo).toHaveValue('luis.chimbo@fibercom.ec');
+    await usuario.clear(correo);
+    await usuario.type(correo, 'otro@ejemplo.ec');
+    await usuario.click(within(formulario).getByRole('button', { name: 'Enviar' }));
+
+    // Vuelve a la receta con el aviso
+    const deNuevo = await screen.findByRole('dialog', { name: 'Receta médica' });
+    expect(await within(deNuevo).findByRole('status')).toHaveTextContent(
+      'Receta enviadaSe envió a otro@ejemplo.ec.',
+    );
+    expect(cuerpo).toEqual({ tipo: 'receta', correo: 'otro@ejemplo.ec' });
+  });
+
+  it('valida el correo y muestra el error de la API sin cerrar el formulario', async () => {
+    const usuario = userEvent.setup();
+    const sinCorreo = detalleAtencion();
+    sinCorreo.paciente.correo = null;
+    abrirConReceta({}, sinCorreo, {
+      'POST /api/v1/atenciones/2/enviar': () =>
+        Response.json(
+          {
+            status: 502,
+            title: 'Bad Gateway',
+            detail: 'No se pudo enviar el correo. Inténtalo de nuevo.',
+          },
+          { status: 502, headers: { 'Content-Type': 'application/problem+json' } },
+        ),
+    });
+
+    await usuario.click(await screen.findByRole('link', { name: 'Ver receta' }));
+    const receta = await screen.findByRole('dialog', { name: 'Receta médica' });
+    await usuario.click(await within(receta).findByRole('button', { name: 'Enviar por correo' }));
+    const formulario = await screen.findByRole('dialog', { name: 'Enviar receta por correo' });
+
+    // Sin correo registrado: avisa y exige escribirlo
+    expect(formulario).toHaveTextContent('El paciente no tiene correo registrado');
+    await usuario.click(within(formulario).getByRole('button', { name: 'Enviar' }));
+    expect(await within(formulario).findByText('Ingresa el correo')).toBeInTheDocument();
+
+    await usuario.type(within(formulario).getByLabelText('Correo del paciente'), 'luis@');
+    await usuario.click(within(formulario).getByRole('button', { name: 'Enviar' }));
+    expect(await within(formulario).findByText('El correo no es válido')).toBeInTheDocument();
+
+    await usuario.type(within(formulario).getByLabelText('Correo del paciente'), 'ejemplo.ec');
+    await usuario.click(within(formulario).getByRole('button', { name: 'Enviar' }));
+    expect(await within(formulario).findByText('No se envió el correo')).toBeInTheDocument();
+    expect(formulario).toHaveTextContent('No se pudo enviar el correo. Inténtalo de nuevo.');
+  });
+
+  it('avisa si el documento ya se había enviado', async () => {
+    const usuario = userEvent.setup();
+    abrirConReceta(
+      {},
+      {
+        ...detalleAtencion(),
+        recetaEnviada: { correo: 'luis.chimbo@fibercom.ec', fecha: '2026-11-12T15:30:00.000Z' },
+      },
+    );
+
+    await usuario.click(await screen.findByRole('link', { name: 'Ver receta' }));
+    const receta = await screen.findByRole('dialog', { name: 'Receta médica' });
+    expect(
+      await within(receta).findByText(
+        'Receta enviada el 12/11/2026 10:30 a luis.chimbo@fibercom.ec.',
+      ),
+    ).toBeInTheDocument();
+
+    await usuario.click(within(receta).getByRole('button', { name: 'Enviar por correo' }));
+    const formulario = await screen.findByRole('dialog', { name: 'Enviar receta por correo' });
+    expect(formulario).toHaveTextContent('Ya se envió');
+    expect(formulario).toHaveTextContent('Se enviará otra vez.');
+  });
+
+  it('sin el permiso "atenciones" no aparece "Enviar por correo"', async () => {
+    const usuario = userEvent.setup();
+    renderizarEn('/medico?paciente=5', {
+      usuario: { ...USUARIO_MEDICO, permisos: ['datos_clinicos'] },
+      respuestas: {
+        '/api/v1/pacientes/5': () => Response.json(resumen()),
+        [`/api/v1/pacientes/5/atenciones?mes=${MES}`]: () =>
+          Response.json({ mes: MES, atenciones: [atencionListada(2)] }),
+        '/api/v1/atenciones/2': () => Response.json(detalleAtencion()),
+      },
+    });
+
+    await usuario.click(await screen.findByRole('link', { name: 'Ver receta' }));
+    const receta = await screen.findByRole('dialog', { name: 'Receta médica' });
+    expect(await within(receta).findAllByText(/PARACETAMOL/)).not.toHaveLength(0);
+    expect(within(receta).queryByRole('button', { name: 'Enviar por correo' })).toBeNull();
   });
 });
 

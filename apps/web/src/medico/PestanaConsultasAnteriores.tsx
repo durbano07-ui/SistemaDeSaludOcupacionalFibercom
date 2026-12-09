@@ -1,10 +1,10 @@
 import { Button, InlineLoading, InlineNotification } from '@carbon/react';
-import { TAMANO_PAGINA_HISTORIAL } from '@smo/shared';
+import { TAMANO_PAGINA_HISTORIAL, type TipoDocumento } from '@smo/shared';
 import { useState } from 'react';
 
 import { useHistorial } from '../lib/consultas-medico';
 import { ModalAtencion } from './ModalAtencion';
-import { ModalDocumento, type TipoDocumento } from './ModalDocumento';
+import { ModalDocumento } from './ModalDocumento';
 import { TablaAtenciones } from './TablaAtenciones';
 
 /** Todas las atenciones del paciente, de la más reciente a la más antigua, de 10 en 10. */

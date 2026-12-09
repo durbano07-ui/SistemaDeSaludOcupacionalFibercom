@@ -33,6 +33,7 @@ model Atencion {
   evolucionMedica         EvolucionMedica?
   recetaMedica            RecetaMedica?
   diagnosticosAdicionales AtencionDiagnostico[]
+  enviosDocumento         EnvioDocumento[]
 
   @@index([idCaso], map: "ix_atencion_caso")
   @@index([idCie10], map: "ix_atencion_cie10")
@@ -308,6 +309,7 @@ model Usuario {
   permisosOtorgados         UsuarioPermiso[]                @relation("PermisosOtorgados")
   permisosExtra             UsuarioPermiso[]                @relation("PermisosExtra")
   metasSstActualizadas      MetaSst[]
+  documentosEnviados        EnvioDocumento[]
 
   @@index([apellidos, nombres], map: "ix_usuario_apellidos_nombres")
   @@index([idBase], map: "ix_usuario_base")
@@ -548,6 +550,27 @@ model AsignacionFicha {
   @@map("asignacion_ficha")
 }
 
+/// Envíos de la receta o el certificado de una atención al correo del paciente (historial)
+model EnvioDocumento {
+  idEnvio        Int                  @id @default(autoincrement()) @map("id_envio") @db.UnsignedInt
+  idAtencion     Int                  @map("id_atencion") @db.UnsignedInt
+  tipo           EnvioDocumentoTipo
+  /// Correo al que se envió (puede no ser el registrado en el paciente)
+  correo         String               @db.VarChar(150)
+  estado         EnvioDocumentoEstado
+  /// Motivo del fallo que devolvió el servidor de correo
+  error          String?              @db.VarChar(255)
+  idUsuarioEnvia Int                  @map("id_usuario_envia") @db.UnsignedInt
+  fecha          DateTime             @default(now()) @db.DateTime(0)
+  atencion       Atencion             @relation(fields: [idAtencion], references: [idAtencion], map: "fk_envio_atencion")
+  usuarioEnvia   Usuario              @relation(fields: [idUsuarioEnvia], references: [idUsuario], onUpdate: Restrict, map: "fk_envio_usuario")
+
+  @@index([idAtencion, tipo, estado], map: "ix_envio_atencion")
+  @@index([idUsuarioEnvia], map: "ix_envio_usuario")
+  @@index([fecha], map: "ix_envio_fecha")
+  @@map("envio_documento")
+}
+
 enum DepartamentoEstado {
   activo
   inactivo
@@ -658,6 +681,7 @@ enum AccionAuditoria {
   importar
   acceso_bd
   acceso_bd_fallido
+  enviar
 
   @@map("auditoria_accion")
 }
@@ -696,4 +720,18 @@ enum MetaSstTipo {
   informativa
 
   @@map("meta_sst_tipo")
+}
+
+enum EnvioDocumentoTipo {
+  receta
+  certificado
+
+  @@map("envio_documento_tipo")
+}
+
+enum EnvioDocumentoEstado {
+  enviado
+  fallido
+
+  @@map("envio_documento_estado")
 }

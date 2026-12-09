@@ -1,13 +1,13 @@
 import { Add } from '@carbon/icons-react';
 import { Button, InlineLoading, InlineNotification, Select, SelectItem } from '@carbon/react';
-import type { ResumenPaciente } from '@smo/shared';
+import type { ResumenPaciente, TipoDocumento } from '@smo/shared';
 import { useState } from 'react';
 
 import { useAuth, usePermiso } from '../auth/useAuth';
 import { leerBorrador } from '../lib/borrador-atencion';
 import { useAtencionesMes } from '../lib/consultas-medico';
 import { nombreMes, ultimosMeses } from '../lib/fecha';
-import { ModalDocumento, type TipoDocumento } from './ModalDocumento';
+import { ModalDocumento } from './ModalDocumento';
 import { TablaAtenciones } from './TablaAtenciones';
 
 interface PestanaAtencionesProps {

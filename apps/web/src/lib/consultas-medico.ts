@@ -5,6 +5,9 @@ import {
   type AtencionRegistrada,
   atencionRegistradaSchema,
   type Certificado,
+  type EnvioDocumento,
+  type EnvioRespuesta,
+  envioRespuestaSchema,
   type HistoriaDatos,
   type HistoriaDetalle,
   historiaDetalleSchema,
@@ -134,6 +137,23 @@ export function useEmitirCertificado(idAtencion: number) {
       cliente.setQueryData(claves.atencion(idAtencion), detalle);
       return cliente.invalidateQueries({ queryKey: claves.paciente(detalle.paciente.id) });
     },
+  });
+}
+
+/**
+ * Envía la receta o el certificado de la atención al correo del paciente. Refresca el detalle y
+ * las tablas del paciente, que muestran "Receta enviada" / "Certificado enviado".
+ */
+export function useEnviarDocumento(idAtencion: number, idPaciente: number) {
+  const cliente = useQueryClient();
+  return useMutation({
+    mutationFn: (datos: EnvioDocumento): Promise<EnvioRespuesta> =>
+      enviar(`/atenciones/${idAtencion}/enviar`, envioRespuestaSchema, datos),
+    onSuccess: () =>
+      Promise.all([
+        cliente.invalidateQueries({ queryKey: claves.atencion(idAtencion) }),
+        cliente.invalidateQueries({ queryKey: claves.paciente(idPaciente) }),
+      ]),
   });
 }
 
