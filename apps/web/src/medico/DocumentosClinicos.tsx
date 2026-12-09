@@ -1,7 +1,11 @@
 import { ErrorFilled } from '@carbon/icons-react';
 import {
   type AtencionDetalle,
+  CONTINGENCIA,
+  datosEmpresa,
   edadDetallada,
+  EMPRESA,
+  ESPECIALIDAD,
   fechaEnLetras,
   fechaLocal,
   type HistoriaDetalle,
@@ -9,11 +13,9 @@ import {
   NOMBRES_CONSUMO_TABACO,
   numeroEnLetras,
   type ResumenPaciente,
-  type TipoEvento,
 } from '@smo/shared';
 
 import { Logo } from '../componentes/Logo';
-import { EMPRESA } from '../lib/empresa';
 import {
   dayjs,
   formatearDia,
@@ -25,32 +27,8 @@ import {
 // Receta, certificado e historia clínica: formatos de Modelo_Documentos/ con la identidad de
 // FIBERCOM.
 
-/** Tipo de contingencia del certificado según el tipo de evento de la atención. */
-const CONTINGENCIA: Record<TipoEvento, string> = {
-  enfermedad_comun: 'ENFERMEDAD GENERAL',
-  enfermedad_profesional: 'ENFERMEDAD PROFESIONAL',
-  accidente_trabajo: 'ACCIDENTE DE TRABAJO',
-  incidente_trabajo: 'INCIDENTE DE TRABAJO',
-  // Los grupos cuentan para las matrices; como contingencia son enfermedad general.
-  grupo_prioritario: 'ENFERMEDAD GENERAL',
-  grupo_vulnerable: 'ENFERMEDAD GENERAL',
-};
-
 const diagnosticos = (d: AtencionDetalle) => [d.diagnostico, ...d.diagnosticosAdicionales];
 const nombreMedico = (d: AtencionDetalle) => `${d.medico.nombres} ${d.medico.apellidos}`;
-const ESPECIALIDAD = 'Medicina Ocupacional';
-
-/** Datos de la empresa para el pie: solo los que estén registrados (RUC, dirección, teléfono). */
-function datosEmpresa(base: string): string {
-  return [
-    `${EMPRESA.nombre}, ${EMPRESA.area}, base ${base}`,
-    EMPRESA.ruc && `RUC: ${EMPRESA.ruc}`,
-    EMPRESA.direccion,
-    EMPRESA.telefono && `Teléfono: ${EMPRESA.telefono}`,
-  ]
-    .filter(Boolean)
-    .join(' · ');
-}
 
 /** Fecha 'YYYY-MM-DD' en números y en letras: "26/11/2026 (veintiséis de noviembre de …)". */
 function FechaConLetras({ fecha }: { fecha: string }) {
