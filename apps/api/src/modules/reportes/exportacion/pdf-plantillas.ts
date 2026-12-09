@@ -9,15 +9,9 @@ import {
   type Totales,
 } from '@smo/shared';
 
+import { h } from '../../../common/pdf/html.js';
 import { PdfService } from '../../../common/pdf/pdf.service.js';
 import { EMPRESA, type Encabezado, fechaCorta, SUBTITULO, textoPorcentaje } from './comun.js';
-
-/** Escapa texto para insertarlo en HTML (los datos vienen de la base, nunca se confía en ellos). */
-const h = (valor: unknown) =>
-  String(valor ?? '').replace(
-    /[&<>"']/g,
-    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!,
-  );
 
 // Formato de los documentos FIBERCOM (receta, certificado, historia clínica): logo y fecha de
 // emisión, título espaciado, subtítulo con línea roja, datos en un bloque con borde rojo, firma y

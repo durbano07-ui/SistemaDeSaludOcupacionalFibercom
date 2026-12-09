@@ -4,13 +4,31 @@ import {
   type AtencionesDelMes,
   type AtencionListada,
   calcularEdad,
+  type EnvioRealizado,
   fechaLocal,
   type HistorialAtenciones,
+  type TipoDocumento,
 } from '@smo/shared';
 
 import { deFechaSql, rangoDelMes } from '../../common/fechas.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+
+/** Envíos por correo que sí llegaron al servidor de correo, del más reciente al más antiguo. */
+const ENVIOS_CORRECTOS = {
+  where: { estado: 'enviado' },
+  orderBy: { fecha: 'desc' },
+  select: { tipo: true, correo: true, fecha: true },
+} as const satisfies Prisma.Atencion$enviosDocumentoArgs;
+
+/** El último envío correcto de ese documento, o null si nunca se envió. */
+function ultimoEnvio(
+  envios: { tipo: TipoDocumento; correo: string; fecha: Date }[],
+  tipo: TipoDocumento,
+): EnvioRealizado | null {
+  const envio = envios.find((e) => e.tipo === tipo);
+  return envio ? { correo: envio.correo, fecha: envio.fecha.toISOString() } : null;
+}
 
 const SELECCION_LISTADO = {
   idAtencion: true,
@@ -34,6 +52,7 @@ const SELECCION_LISTADO = {
   evolucionMedica: { select: { motivoConsulta: true } },
   recetaMedica: { select: { idReceta: true } },
   certificado: { select: { idCertificado: true } },
+  enviosDocumento: ENVIOS_CORRECTOS,
 } satisfies Prisma.AtencionSelect;
 
 type FilaListado = Prisma.AtencionGetPayload<{ select: typeof SELECCION_LISTADO }>;
@@ -59,6 +78,8 @@ function aListada(fila: FilaListado): AtencionListada {
     })),
     tieneReceta: fila.recetaMedica !== null,
     tieneCertificado: fila.certificado !== null,
+    recetaEnviada: ultimoEnvio(fila.enviosDocumento, 'receta'),
+    certificadoEnviado: ultimoEnvio(fila.enviosDocumento, 'certificado'),
   };
 }
 
@@ -125,6 +146,7 @@ export class ConsultasAtencionesService {
           },
         },
         certificado: true,
+        enviosDocumento: ENVIOS_CORRECTOS,
       },
     });
     if (!a) throw new NotFoundException('La atención no existe');
@@ -159,6 +181,7 @@ export class ConsultasAtencionesService {
         base: p.base.nombre,
         alergias: p.historiaClinica?.alergias?.trim() || null,
         numeroHistoria: p.historiaClinica?.numeroHistoria ?? null,
+        correo: p.correo,
       },
       medico: a.usuarioRegistra,
       evolucion: {
@@ -204,6 +227,8 @@ export class ConsultasAtencionesService {
             observacion: a.certificado.observacion,
           }
         : null,
+      recetaEnviada: ultimoEnvio(a.enviosDocumento, 'receta'),
+      certificadoEnviado: ultimoEnvio(a.enviosDocumento, 'certificado'),
     };
   }
 

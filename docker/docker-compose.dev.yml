@@ -37,7 +37,13 @@ services:
       interval: 5s
       timeout: 5s
       retries: 20
-
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: smo-mailpit
+    restart: unless-stopped
+    ports:
+      - '1025:1025' # SMTP
+      - '8025:8025' # bandeja web: http://localhost:8025
 volumes:
   smo-mariadb-datos:
     name: smo-mariadb-datos

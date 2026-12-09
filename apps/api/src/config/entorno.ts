@@ -36,6 +36,19 @@ export const entornoSchema = z.object({
     .enum(['true', 'false'], { error: 'debe ser true o false' })
     .default('false')
     .transform((v) => v === 'true'),
+
+  /** Servidor SMTP para enviar la receta y el certificado; sin él, el envío responde 503. */
+  SMTP_HOST: z.string().min(1).optional(),
+  SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
+  /** true para conexión TLS directa (puerto 465); false para STARTTLS (587) o sin cifrado (Mailpit). */
+  SMTP_SEGURO: z
+    .enum(['true', 'false'], { error: 'debe ser true o false' })
+    .default('false')
+    .transform((v) => v === 'true'),
+  SMTP_USUARIO: z.string().min(1).optional(),
+  SMTP_CONTRASENA: z.string().min(1).optional(),
+  /** Remitente, por ejemplo: FIBERCOM Medicina Ocupacional <medicina@fibercom.ec> */
+  CORREO_REMITENTE: z.string().min(1).optional(),
 });
 
 export type Entorno = z.infer<typeof entornoSchema>;

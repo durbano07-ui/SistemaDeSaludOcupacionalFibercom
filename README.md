@@ -15,6 +15,12 @@ Monolito modular en TypeScript: API REST en NestJS + aplicación web en React, s
 cp .env.example .env
 ```
 
+Correo (receta y certificado al paciente): en desarrollo `pnpm db:up` levanta también
+[Mailpit](http://localhost:8025), que recibe los correos sin enviarlos (`SMTP_HOST=127.0.0.1`,
+`SMTP_PORT=1025`). En producción se ponen el servidor y la cuenta reales (`SMTP_USUARIO`,
+`SMTP_CONTRASENA`; en Gmail, una contraseña de aplicación). Sin `SMTP_HOST` la API arranca igual
+y el envío responde 503.
+
 Si el puerto 3306 ya está ocupado (por ejemplo, por una MariaDB instalada en el sistema),
 cambie `DB_PUERTO_HOST=3307` y el puerto de `DATABASE_URL` en `.env`.
 
@@ -147,6 +153,7 @@ certificado listos para imprimir.
 | `GET /pacientes?q=` · `GET /pacientes/:id` · `GET /pacientes/:id/atenciones?mes=AAAA-MM` · `GET /pacientes/:id/atenciones/historial?pagina=&tamano=` | `datos_clinicos` |
 | `GET /atenciones/:id`                                                                                                                                | `datos_clinicos` |
 | `POST /atenciones` · `GET /cie10?q=` · `GET /medicamentos?q=`                                                                                        | `atenciones`     |
+| `POST /atenciones/:id/certificado` · `POST /atenciones/:id/enviar` (receta o certificado en PDF al correo del paciente)                              | `atenciones`     |
 
 - Cada atención tiene un diagnóstico principal (`atencion.id_cie10`, el que abre o continúa el
   caso) y hasta 5 adicionales (`atencion_diagnostico`). Si alguno es S o T se pregunta si ocurrió
@@ -158,6 +165,11 @@ certificado listos para imprimir.
   reintentos ante choques (índice único o deadlock).
 - Alergias: si un medicamento coincide con `historia_clinica.alergias`, la API responde 422 hasta
   que llegue `recetarDeTodosModos: true`; la advertencia queda en `receta_medica.advertencias`.
+- Envío por correo: la API genera el PDF de la receta o del certificado (`documentos-pdf.ts`, mismo
+  formato que el impreso) y lo envía por SMTP. Cada intento queda en `envio_documento` (`enviado`
+  o `fallido`, con el motivo) y en la auditoría (`enviar`); la atención muestra "Receta enviada" /
+  "Certificado enviado" con el último envío correcto. Respuestas: 409 si la atención no tiene ese
+  documento, 503 si no hay SMTP configurado y 502 si el servidor de correo lo rechaza.
 - Fechas: instantes en UTC en la base y hora de Ecuador en la interfaz; columnas DATE como
   'AAAA-MM-DD' sin conversión. Las reglas compartidas viven en `packages/shared/src/atenciones`.
 

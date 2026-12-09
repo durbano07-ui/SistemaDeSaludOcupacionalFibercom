@@ -1,9 +1,28 @@
-import { Injectable } from '@nestjs/common';
-import type { AtencionDetalle, AtencionRegistrada, Certificado, NuevaAtencion } from '@smo/shared';
+import {
+  BadGatewayException,
+  ConflictException,
+  Injectable,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import {
+  type AtencionDetalle,
+  type AtencionRegistrada,
+  type Certificado,
+  EMPRESA,
+  type EnvioDocumento,
+  type EnvioRespuesta,
+  NOMBRES_DOCUMENTO,
+  type NuevaAtencion,
+} from '@smo/shared';
 
+import { CorreoService } from '../../common/correo/correo.service.js';
+import { h } from '../../common/pdf/html.js';
+import { PdfService } from '../../common/pdf/pdf.service.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
+import { fechaCorta } from '../reportes/exportacion/comun.js';
 import { ConsultasAtencionesService } from './consultas-atenciones.service.js';
+import { codigoDocumento, htmlDocumento, nombreArchivoDocumento } from './documentos-pdf.js';
 import { emitirCertificado, registrarAtencion } from './registro-atencion.js';
 
 const MODULO = 'atenciones';
@@ -14,6 +33,8 @@ export class AtencionesService {
     private readonly prisma: PrismaService,
     private readonly consultas: ConsultasAtencionesService,
     private readonly auditoria: AuditoriaService,
+    private readonly pdf: PdfService,
+    private readonly correo: CorreoService,
   ) {}
 
   async registrar(datos: NuevaAtencion, idMedico: number): Promise<AtencionRegistrada> {
@@ -77,5 +98,79 @@ export class AtencionesService {
       },
     });
     return this.consultas.detalle(idAtencion);
+  }
+
+  /**
+   * Genera el PDF de la receta o del certificado y lo envía al correo indicado. Cada intento
+   * queda en envio_documento (enviado o fallido) y en la auditoría.
+   */
+  async enviarDocumento(
+    idAtencion: number,
+    { tipo, correo }: EnvioDocumento,
+    idUsuario: number,
+  ): Promise<EnvioRespuesta> {
+    const detalle = await this.consultas.detalle(idAtencion); // 404 si no existe
+    if (tipo === 'receta' ? !detalle.receta : !detalle.certificado) {
+      throw new ConflictException(`La atención no tiene ${tipo}`);
+    }
+    // Antes de generar el PDF: sin servidor de correo no hay nada que intentar
+    if (!this.correo.configurado()) {
+      throw new ServiceUnavailableException('El envío de correos no está configurado');
+    }
+
+    const nombre = NOMBRES_DOCUMENTO[tipo];
+    const codigo = codigoDocumento(detalle, tipo);
+    const paciente = `${detalle.paciente.nombres} ${detalle.paciente.apellidos}`;
+    const fecha = fechaCorta(detalle.fecha);
+    const pdf = await this.pdf.generar(htmlDocumento(detalle, tipo), {
+      pie: `${nombre} ${codigo}`,
+    });
+
+    let error: string | null = null;
+    try {
+      await this.correo.enviar({
+        para: correo,
+        asunto: `${nombre} ${codigo} – ${EMPRESA.nombre}`,
+        texto:
+          `Estimado(a) ${paciente}:\n\n` +
+          `Adjuntamos su ${nombre.toLowerCase()} ${codigo} de la atención del ${fecha}.\n\n` +
+          `${EMPRESA.nombre} – ${EMPRESA.area}`,
+        html:
+          `<p>Estimado(a) ${h(paciente)}:</p>` +
+          `<p>Adjuntamos su <strong>${h(nombre.toLowerCase())} ${h(codigo)}</strong> de la ` +
+          `atención del ${fecha}.</p><p>${EMPRESA.nombre} – ${EMPRESA.area}</p>`,
+        adjuntos: [
+          {
+            nombre: nombreArchivoDocumento(detalle, tipo),
+            contenido: pdf,
+            tipo: 'application/pdf',
+          },
+        ],
+      });
+    } catch (e) {
+      error = (e instanceof Error ? e.message : String(e)).slice(0, 255);
+    }
+
+    const envio = await this.prisma.envioDocumento.create({
+      data: {
+        idAtencion,
+        tipo,
+        correo,
+        estado: error ? 'fallido' : 'enviado',
+        error,
+        idUsuarioEnvia: idUsuario,
+      },
+    });
+    await this.auditoria.registrar({
+      accion: 'enviar',
+      modulo: MODULO,
+      entidad: 'envio_documento',
+      idEntidad: envio.idEnvio,
+      idPaciente: detalle.paciente.id,
+      descripcion: `${error ? 'Falló el envío de' : 'Envió'} ${nombre.toLowerCase()} ${codigo} a ${correo}`,
+    });
+
+    if (error) throw new BadGatewayException('No se pudo enviar el correo. Inténtalo de nuevo.');
+    return { tipo, correo, fecha: envio.fecha.toISOString() };
   }
 }
