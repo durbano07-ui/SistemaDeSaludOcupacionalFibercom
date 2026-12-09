@@ -1,8 +1,16 @@
-import { Link, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@carbon/react';
-import type { AtencionListada } from '@smo/shared';
+import {
+  Link,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  Tag,
+} from '@carbon/react';
+import type { AtencionListada, EnvioRealizado, TipoDocumento } from '@smo/shared';
 
-import { formatearFecha } from '../lib/fecha';
-import type { TipoDocumento } from './ModalDocumento';
+import { formatearFecha, formatearFechaHora } from '../lib/fecha';
 
 interface TablaAtencionesProps {
   atenciones: AtencionListada[];
@@ -14,6 +22,19 @@ interface TablaAtencionesProps {
    * certificado, un enlace "Ver atención".
    */
   onVerAtencion?: (idAtencion: number) => void;
+}
+
+/** Etiqueta "Receta enviada" / "Certificado enviado" con la fecha y el correo al pasar el ratón. */
+function EtiquetaEnviado({ envio, texto }: { envio: EnvioRealizado | null; texto: string }) {
+  if (!envio) return null;
+  return (
+    // El title va en un span: Tag de Carbon reemplaza el suyo por el texto de la etiqueta
+    <span title={`${texto} el ${formatearFechaHora(envio.fecha).slice(0, 16)} a ${envio.correo}`}>
+      <Tag type="green" size="sm">
+        {texto}
+      </Tag>
+    </span>
+  );
 }
 
 /** Tabla de atenciones; se desplaza dentro de su caja en pantallas pequeñas. */
@@ -91,9 +112,25 @@ export function TablaAtenciones({
                 </TableCell>
               ) : (
                 <>
-                  <TableCell>{a.tieneReceta ? enlace(a, 'receta', 'Ver receta') : '—'}</TableCell>
                   <TableCell>
-                    {a.tieneCertificado ? enlace(a, 'certificado', 'Ver certificado') : '—'}
+                    {a.tieneReceta ? (
+                      <span className="smo-celda-documento">
+                        {enlace(a, 'receta', 'Ver receta')}
+                        <EtiquetaEnviado envio={a.recetaEnviada} texto="Receta enviada" />
+                      </span>
+                    ) : (
+                      '—'
+                    )}
+                  </TableCell>
+                  <TableCell>
+                    {a.tieneCertificado ? (
+                      <span className="smo-celda-documento">
+                        {enlace(a, 'certificado', 'Ver certificado')}
+                        <EtiquetaEnviado envio={a.certificadoEnviado} texto="Certificado enviado" />
+                      </span>
+                    ) : (
+                      '—'
+                    )}
                   </TableCell>
                 </>
               )}

@@ -1,4 +1,4 @@
-import { Printer } from '@carbon/icons-react';
+import { Email, Printer } from '@carbon/icons-react';
 import { Button, ComposedModal, ModalBody, ModalFooter, ModalHeader } from '@carbon/react';
 import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -12,6 +12,10 @@ interface ModalImpresionProps {
   documento: ReactNode | null;
   /** Nombre que el navegador propone al guardar como PDF. */
   nombreArchivo?: string;
+  /** Aviso sobre el documento (enviado por correo…); se ve en el modal, no al imprimir. */
+  notificacion?: ReactNode;
+  /** Si se indica, el pie muestra "Enviar por correo". */
+  onEnviar?: () => void;
 }
 
 /**
@@ -24,6 +28,8 @@ export function ModalImpresion({
   aviso,
   documento,
   nombreArchivo,
+  notificacion,
+  onEnviar,
 }: ModalImpresionProps) {
   const imprimir = () => {
     // El navegador usa el título de la página como nombre del PDF
@@ -43,6 +49,7 @@ export function ModalImpresion({
     >
       <ModalHeader title={titulo} closeModal={onCerrar} iconDescription="Cerrar" />
       <ModalBody>
+        {documento && notificacion}
         {documento ? <div className="smo-impresion">{documento}</div> : aviso}
         {documento &&
           createPortal(
@@ -57,6 +64,11 @@ export function ModalImpresion({
         <Button kind="secondary" onClick={onCerrar}>
           Cerrar
         </Button>
+        {onEnviar && (
+          <Button kind="tertiary" renderIcon={Email} disabled={!documento} onClick={onEnviar}>
+            Enviar por correo
+          </Button>
+        )}
         <Button kind="primary" renderIcon={Printer} disabled={!documento} onClick={imprimir}>
           Imprimir / Guardar PDF
         </Button>
