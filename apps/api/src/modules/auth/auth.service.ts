@@ -1,12 +1,15 @@
 import {
+  ConflictException,
   HttpException,
   HttpStatus,
   Inject,
   Injectable,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import type { CodigoRol, DatosLogin, Perfil, RespuestaLogin } from '@smo/shared';
+import { OAuth2Client, type TokenPayload } from 'google-auth-library';
 
 import { contextoActual } from '../../common/contexto/contexto-peticion.js';
 import { ENTORNO, type Entorno } from '../../config/entorno.js';
@@ -26,6 +29,8 @@ import { generarTokenRenovacion, leerTokenRenovacion } from './token-renovacion.
 
 const MODULO = 'auth';
 export const MENSAJE_CREDENCIALES = 'Usuario o contraseña incorrectos';
+export const MENSAJE_CREDENCIALES_GOOGLE =
+  'No hay un usuario activo con esa cuenta de Google. Consulta con el administrador.';
 export const MENSAJE_SESION_INVALIDA =
   'La sesión no es válida o ya venció. Inicia sesión de nuevo.';
 
@@ -42,6 +47,8 @@ const MS_POR_DIA = 86_400_000;
 @Injectable()
 export class AuthService {
   private readonly formatoHora: Intl.DateTimeFormat;
+  /** Verifica los ID token de Google (descarga y guarda en caché las claves públicas de Google). */
+  private readonly google = new OAuth2Client();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -56,6 +63,91 @@ export class AuthService {
       hourCycle: 'h23',
       timeZone: entorno.TZ,
     });
+  }
+
+  // ------------------------------------------------------- login con Google
+
+  /**
+   * Inicia sesión con el ID token de Google. El correo verificado por Google debe ser el de un
+   * usuario activo; la primera vez se guarda su `google_id` y desde entonces la cuenta queda atada
+   * a ese Google. Respeta el bloqueo por intentos fallidos.
+   */
+  async loginGoogle(credencial: string): Promise<SesionEmitida> {
+    const idCliente = this.entorno.GOOGLE_CLIENT_ID;
+    if (!idCliente) {
+      throw new ServiceUnavailableException('El inicio de sesión con Google no está configurado');
+    }
+
+    let datosGoogle: TokenPayload | undefined;
+    try {
+      const ticket = await this.google.verifyIdToken({ idToken: credencial, audience: idCliente });
+      datosGoogle = ticket.getPayload();
+    } catch {
+      datosGoogle = undefined;
+    }
+    if (!datosGoogle?.email || !datosGoogle.email_verified) {
+      await this.auditoria.registrar({
+        accion: 'login_fallido',
+        modulo: MODULO,
+        // Sin token válido no hay usuario: se guarda el correo que traía, si lo había
+        usuarioIntentado: datosGoogle?.email ?? 'google',
+        descripcion: 'Google: credencial no válida o correo sin verificar',
+      });
+      throw new UnauthorizedException(MENSAJE_CREDENCIALES_GOOGLE);
+    }
+
+    const ahora = new Date();
+    // La colación de la columna ya compara sin distinguir mayúsculas.
+    const usuario = await this.prisma.usuario.findUnique({
+      where: { correo: datosGoogle.email },
+      select: { ...SELECCION_USUARIO_AUTENTICADO, googleId: true, bloqueadoHasta: true },
+    });
+    const rol = usuario ? rolDe(usuario) : null;
+
+    if (!usuario || usuario.estado !== 'activo' || !rol) {
+      await this.auditoria.registrar({
+        accion: 'login_fallido',
+        modulo: MODULO,
+        idUsuario: usuario?.idUsuario,
+        usuarioIntentado: usuario ? undefined : datosGoogle.email,
+        descripcion: usuario
+          ? 'Google: cuenta inactiva o sin rol'
+          : 'Google: correo sin usuario registrado',
+      });
+      throw new UnauthorizedException(MENSAJE_CREDENCIALES_GOOGLE);
+    }
+
+    if (usuario.bloqueadoHasta && usuario.bloqueadoHasta > ahora) {
+      await this.auditoria.registrar({
+        accion: 'login_fallido',
+        modulo: MODULO,
+        idUsuario: usuario.idUsuario,
+        descripcion: 'Google: intento con la cuenta bloqueada',
+      });
+      throw this.cuentaBloqueada(usuario.bloqueadoHasta);
+    }
+
+    if (usuario.googleId && usuario.googleId !== datosGoogle.sub) {
+      await this.auditoria.registrar({
+        accion: 'login_fallido',
+        modulo: MODULO,
+        idUsuario: usuario.idUsuario,
+        descripcion: 'Google: la cuenta ya está vinculada a otra cuenta de Google',
+      });
+      throw new ConflictException('Esta cuenta ya está vinculada a otra cuenta de Google');
+    }
+
+    await this.prisma.usuario.update({
+      where: { idUsuario: usuario.idUsuario },
+      data: {
+        intentosFallidos: 0,
+        bloqueadoHasta: null,
+        ultimoAcceso: ahora,
+        // Primera vez con Google: queda vinculada
+        ...(usuario.googleId ? {} : { googleId: datosGoogle.sub }),
+      },
+    });
+    return this.abrirSesion(usuario, rol, ahora);
   }
 
   // ---------------------------------------------------------------- login
