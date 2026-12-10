@@ -99,6 +99,7 @@ export class PacientesService {
       cargo: p.cargo.nombre,
       departamento: p.cargo.departamento.nombre,
       base: p.base.nombre,
+      correo: p.correo,
       alergias: p.historiaClinica?.alergias?.trim() || null,
       condiciones,
       casoAbierto: caso

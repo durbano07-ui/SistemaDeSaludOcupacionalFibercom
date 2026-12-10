@@ -26,6 +26,13 @@ export const entornoSchema = z.object({
   BLOQUEO_MINUTOS: z.coerce.number().int().min(1).max(1440).default(15),
   JWT_REFRESH_SECRET: z.string().min(32, 'debe tener al menos 32 caracteres'),
   GOOGLE_CLIENT_ID: z.string().min(1).optional(),
+  /**
+   * Atención virtual (Google Meet): secreto del mismo cliente OAuth y refresh token de la cuenta
+   * de Google del consultorio (lo da `pnpm --filter @smo/api google:autorizar`). Sin ellos,
+   * iniciar una atención virtual responde 503.
+   */
+  GOOGLE_CLIENT_SECRET: z.string().min(1).optional(),
+  GOOGLE_MEET_REFRESH_TOKEN: z.string().min(1).optional(),
   TOTP_ENCRYPTION_KEY: z
     .base64('debe estar en base64')
     .refine((clave) => Buffer.from(clave, 'base64').length === 32, 'debe codificar 32 bytes'),

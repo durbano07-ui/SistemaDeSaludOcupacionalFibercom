@@ -81,6 +81,20 @@ export async function registrarAtencion(
   }
   if (paciente.estado !== 'activo') throw new ConflictException('El paciente está inactivo');
 
+  // Atención virtual: la reunión debe ser de este paciente y no tener ya una atención
+  if (datos.idReunionVirtual !== undefined) {
+    const reunion = await prisma.reunionVirtual.findUnique({
+      where: { idReunion: datos.idReunionVirtual },
+      select: { idUsuario: true, idAtencion: true },
+    });
+    if (!reunion || reunion.idUsuario !== datos.idPaciente) {
+      throw new BadRequestException('La atención virtual no corresponde a este paciente');
+    }
+    if (reunion.idAtencion !== null) {
+      throw new ConflictException('Esa atención virtual ya tiene una atención registrada');
+    }
+  }
+
   const cie10 = await prisma.cie10.findUnique({
     where: { idCie10: datos.idCie10 },
     select: { estado: true },
@@ -203,6 +217,16 @@ export async function registrarAtencion(
             },
             select: { idAtencion: true },
           });
+          if (datos.idReunionVirtual !== undefined) {
+            // Condición en el UPDATE: si otra petición la enlazó mientras tanto, no se pisa
+            const { count } = await tx.reunionVirtual.updateMany({
+              where: { idReunion: datos.idReunionVirtual, idAtencion: null },
+              data: { idAtencion: atencion.idAtencion },
+            });
+            if (count === 0) {
+              throw new ConflictException('Esa atención virtual ya tiene una atención registrada');
+            }
+          }
           if (adicionales.length > 0) {
             await tx.atencionDiagnostico.createMany({
               data: adicionales.map((idCie10, indice) => ({

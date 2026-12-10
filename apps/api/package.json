@@ -16,7 +16,8 @@
     "prisma:pull": "prisma db pull",
     "prisma:generate": "prisma generate",
     "prisma:studio": "prisma studio",
-    "db:seed": "prisma db seed"
+    "db:seed": "prisma db seed",
+    "google:autorizar": "tsx scripts/autorizar-google-meet.ts"
   },
   "dependencies": {
     "@nestjs/common": "^12.6.0",

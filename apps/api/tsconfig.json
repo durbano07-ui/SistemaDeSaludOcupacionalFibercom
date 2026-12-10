@@ -12,6 +12,7 @@
     "test",
     "prisma/seed.ts",
     "prisma/seed-clinico.ts",
+    "scripts",
     "vitest.config.ts",
     "prisma.config.ts"
   ]
