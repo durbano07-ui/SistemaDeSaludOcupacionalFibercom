@@ -14,6 +14,7 @@ import { PantallaMedico } from './medico/PantallaMedico';
 import { Inicio } from './paginas/Inicio';
 import { Login } from './paginas/Login';
 import {
+  PaginaBaseDatos,
   PaginaBases,
   PaginaDepartamentos,
   PaginaEstadisticas,
@@ -31,6 +32,7 @@ const PAGINAS_ADMIN: Record<string, ReactNode> = {
   usuarios: <PaginaUsuarios />,
   rendimiento: <PaginaRendimiento />,
   logs: <PaginaLogs />,
+  'base-datos': <PaginaBaseDatos />,
 };
 
 function rutasDeOpciones(opciones: readonly OpcionNavegacion[]): RouteObject[] {

@@ -209,6 +209,44 @@ agregadas en SQL.
 - Estadísticas del administrador: el **tiempo de respuesta se guarda en memoria** (últimas 24 h)
   y se pierde si se reinicia la API. Usuarios activos y módulos se consultan en el momento.
 
+## Pestaña Base de datos
+
+Pantalla `/admin/base-datos` (permiso `base_datos`): las tablas tal como están en MariaDB, para no
+entrar directo a la base. Los catálogos se crean y editan; el resto es de solo lectura.
+
+1. Al entrar, la web pide `POST /base-datos/codigo`: un código de 6 dígitos llega al correo del
+   usuario y vale **2 minutos**. Se puede reenviar a los 30 s (429 antes, y más de 5 en 15 min);
+   409 sin correo registrado, 503 sin SMTP.
+2. `POST /base-datos/verificar` con `{ codigo }` → `{ token, expira }`: un JWT (aud `base_datos`,
+   15 min) atado al usuario y a la sesión. 400 si el código es incorrecto o venció; al quinto
+   intento fallido se anula. Queda en la auditoría como `acceso_bd` / `acceso_bd_fallido`.
+3. Las demás rutas exigen ese token en la cabecera `X-Acceso-BD` (`AccesoBdGuard`); sin él o
+   vencido → 403 con `codigo: "ACCESO_BD_REQUERIDO"` y la web vuelve a pedir el código. El token
+   vive solo en el estado de la página: al salir de la pestaña se descarta y al volver se pide
+   otro código.
+
+| Endpoint (`/api/v1/base-datos`)                                        | Qué hace                                                         |
+| ---------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| `GET /tablas`                                                          | Tablas permitidas con su modo (`edicion`/`lectura`) y filas      |
+| `GET /tablas/:tabla`                                                   | Estructura: columnas, tipos, claves, referencias (audita `leer`) |
+| `GET /tablas/:tabla/registros?pagina=&tamano=&buscar=&orden=-col`      | Registros paginados (máx. 100), búsqueda en columnas de texto    |
+| `POST /tablas/:tabla/registros` · `PATCH /tablas/:tabla/registros/:id` | Crear / editar (solo catálogos; audita `crear`/`actualizar`)     |
+
+- Lista blanca en `apps/api/src/modules/base-datos/tablas-permitidas.ts`. Editables: `base`,
+  `departamento`, `cargo`, `cie10`, `medicamento`, `presentacion`, `grupo_vulnerable`,
+  `discapacidad`, `enfermedad_catastrofica`, `meta_sst`. Solo lectura: `rol`, `permiso`,
+  `rol_permiso` (el código depende de sus códigos) y las tablas clínicas y de usuarios. Nunca
+  aparecen `auditoria`, `sesion` ni `_prisma_migrations`, ni las columnas `contrasena_hash`,
+  `totp_secreto` y `google_id` de `usuario`.
+- La estructura se lee de `INFORMATION_SCHEMA` (una vez por proceso) y el formulario de la web se
+  genera de ella; las reglas de validación (`esquemaRegistro`) son las mismas en la web y la API.
+  Las columnas autoincrementales, `ON UPDATE` y con `current_timestamp()` no se escriben, y la
+  clave primaria no se cambia al editar.
+- SQL directo con nombres de la lista blanca y valores siempre como parámetros. Los errores de
+  MariaDB se traducen: valor único repetido → 409, referencia inexistente o regla `CHECK` → 400.
+- No hay eliminar: la auditoría no tiene la acción `eliminar` (sería un cambio en la base).
+- Los códigos viven en memoria de la API: si se reinicia, basta con pedir otro.
+
 ## Estructura
 
 ```

@@ -9,3 +9,4 @@ export const PaginaDepartamentos = lazy(() => import('./admin/PaginaDepartamento
 export const PaginaUsuarios = lazy(() => import('./admin/PaginaUsuarios'));
 export const PaginaRendimiento = lazy(() => import('./admin/PaginaRendimiento'));
 export const PaginaLogs = lazy(() => import('./admin/logs/PaginaLogs'));
+export const PaginaBaseDatos = lazy(() => import('./admin/base-datos/PaginaBaseDatos'));
