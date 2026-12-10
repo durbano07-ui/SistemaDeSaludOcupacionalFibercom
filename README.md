@@ -186,6 +186,50 @@ certificado listos para imprimir.
 - Fechas: instantes en UTC en la base y hora de Ecuador en la interfaz; columnas DATE como
   'AAAA-MM-DD' sin conversión. Las reglas compartidas viven en `packages/shared/src/atenciones`.
 
+## Atención virtual (Google Meet)
+
+En la pestaña Atenciones del paciente, **Atención virtual** crea una reunión de Google Meet y
+envía el enlace al correo registrado del paciente (por el SMTP del sistema). El médico la abre con
+**Abrir Google Meet** y, al terminar, **Registrar la atención** abre "Nueva atención" enlazada a
+la reunión. Mientras no se registre, la pestaña muestra el aviso "Atención virtual en curso" (las
+últimas 4 horas) con el enlace y, si el correo falló, **Reenviar enlace**.
+
+| Endpoint (`/api/v1`, permiso `atenciones`)        | Qué hace                                                          |
+| ------------------------------------------------- | ----------------------------------------------------------------- |
+| `POST /atenciones-virtuales` con `{ idPaciente }` | Crea la reunión y envía el enlace → 201 con la reunión            |
+| `GET /atenciones-virtuales/pendiente?idPaciente=` | Reunión del médico con el paciente sin atención registrada        |
+| `POST /atenciones-virtuales/:id/reenviar`         | Reenvía el enlace (502 si el servidor de correo lo rechaza)       |
+| `POST /atenciones` con `idReunionVirtual`         | Registra la atención y la enlaza (409 si la reunión ya tiene una) |
+
+- Cada reunión queda en `reunion_virtual` (`bd/09`): paciente, médico, enlace, id del evento,
+  correo y estado del envío, y la atención registrada. En la auditoría: `crear` y `enviar`
+  (módulo `atencion_virtual`).
+- La reunión es un evento en el calendario de la **cuenta de Google del consultorio** (soporte
+  técnico), con el paciente y el médico como invitados para que entren sin "pedir unirse". El
+  título no lleva nombres ni diagnósticos, los invitados no se ven entre sí y Google no envía
+  correos (`sendUpdates=none`).
+- Si el correo falla, la reunión igual se crea (`estadoEnvio: fallido`) y el enlace se puede
+  reenviar o compartir. 409 si el paciente no tiene correo o está inactivo; 503 si falta configurar
+  Google o el SMTP, o si la cuenta perdió el permiso.
+
+**Configuración (una sola vez)**, en el mismo proyecto de Google Cloud del inicio de sesión:
+
+1. _APIs y servicios → Biblioteca_: habilitar **Google Calendar API**.
+2. _Pantalla de consentimiento de OAuth_: agregar el alcance
+   `https://www.googleapis.com/auth/calendar.events` y **publicar** la app ("En producción"). En
+   modo "Prueba" el permiso vence a los 7 días. Sin la verificación de Google, al autorizar se verá
+   "Google no verificó esta app": _Configuración avanzada → Ir a …_ (solo lo ve la cuenta del
+   consultorio, una vez).
+3. _Credenciales → el cliente OAuth "Aplicación web"_: agregar
+   `http://localhost:5555/oauth2callback` en "URI de redireccionamiento autorizados" y copiar el
+   secreto del cliente en `GOOGLE_CLIENT_SECRET` del `.env`.
+4. `pnpm --filter @smo/api google:autorizar`: abrir el enlace que muestra, iniciar sesión con la
+   cuenta de soporte técnico y aceptar. Copiar la línea `GOOGLE_MEET_REFRESH_TOKEN=…` al `.env` y
+   reiniciar la API.
+
+Si la cuenta cambia de contraseña o se le quita el acceso a la app, la API responde 503 ("ya no
+tiene permiso"): basta con repetir el paso 4.
+
 ## Reportes y estadísticas
 
 Pantalla `/medico/reportes` (permiso `reportes`): Registro mensual, Consolidado anual, Informe

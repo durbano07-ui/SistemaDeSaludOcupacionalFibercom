@@ -7,12 +7,14 @@ import { useAuth, usePermiso } from '../auth/useAuth';
 import { leerBorrador } from '../lib/borrador-atencion';
 import { useAtencionesMes } from '../lib/consultas-medico';
 import { nombreMes, ultimosMeses } from '../lib/fecha';
+import { BotonAtencionVirtual, ReunionEnCurso } from './AtencionVirtual';
 import { ModalDocumento } from './ModalDocumento';
 import { TablaAtenciones } from './TablaAtenciones';
 
 interface PestanaAtencionesProps {
   paciente: ResumenPaciente;
-  onNuevaAtencion: () => void;
+  /** Con `idReunionVirtual`, la atención sale de una atención virtual. */
+  onNuevaAtencion: (idReunionVirtual?: number) => void;
 }
 
 /** Atenciones del paciente en un mes (últimos 6 meses), con "Nueva atención". */
@@ -41,11 +43,16 @@ export function PestanaAtenciones({ paciente, onNuevaAtencion }: PestanaAtencion
           ))}
         </Select>
         {puedeRegistrar && (
-          <Button renderIcon={Add} onClick={onNuevaAtencion}>
-            {hayBorrador ? 'Continuar atención' : 'Nueva atención'}
-          </Button>
+          <div className="smo-barra__acciones">
+            <BotonAtencionVirtual paciente={paciente} onRegistrar={onNuevaAtencion} />
+            <Button renderIcon={Add} onClick={() => onNuevaAtencion()}>
+              {hayBorrador ? 'Continuar atención' : 'Nueva atención'}
+            </Button>
+          </div>
         )}
       </div>
+
+      {puedeRegistrar && <ReunionEnCurso paciente={paciente} onRegistrar={onNuevaAtencion} />}
 
       {consulta.isPending ? (
         <InlineLoading description="Cargando atenciones…" />
