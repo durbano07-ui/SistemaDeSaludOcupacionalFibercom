@@ -12,6 +12,7 @@ import { CatalogosModule } from './modules/catalogos/catalogos.module.js';
 import { DepartamentosModule } from './modules/departamentos/departamentos.module.js';
 import { EstadisticasModule } from './modules/estadisticas/estadisticas.module.js';
 import { HistoriaClinicaModule } from './modules/historia-clinica/historia-clinica.module.js';
+import { LogsModule } from './modules/logs/logs.module.js';
 import { PacientesModule } from './modules/pacientes/pacientes.module.js';
 import { ReportesModule } from './modules/reportes/reportes.module.js';
 import { SaludModule } from './modules/salud/salud.module.js';
@@ -62,6 +63,7 @@ export class AppModule {
         EstadisticasModule,
         BasesModule,
         DepartamentosModule,
+        LogsModule,
       ],
       providers: [{ provide: ENTORNO, useValue: entorno }],
       exports: [ENTORNO],

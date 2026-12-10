@@ -17,6 +17,7 @@ import {
   PaginaBases,
   PaginaDepartamentos,
   PaginaEstadisticas,
+  PaginaLogs,
   PaginaRendimiento,
   PaginaUsuarios,
   PantallaReportes,
@@ -29,6 +30,7 @@ const PAGINAS_ADMIN: Record<string, ReactNode> = {
   'departamentos-cargos': <PaginaDepartamentos />,
   usuarios: <PaginaUsuarios />,
   rendimiento: <PaginaRendimiento />,
+  logs: <PaginaLogs />,
 };
 
 function rutasDeOpciones(opciones: readonly OpcionNavegacion[]): RouteObject[] {

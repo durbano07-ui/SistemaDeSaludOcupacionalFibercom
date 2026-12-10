@@ -11,6 +11,7 @@ export * from './estadisticas/estadisticas.schema.js';
 export * from './fechas/fechas.js';
 export * from './fechas/letras.js';
 export * from './historia/historia.schema.js';
+export * from './logs/logs.schema.js';
 export * from './organizacion/base.schema.js';
 export * from './organizacion/departamento.schema.js';
 export * from './pacientes/paciente.schema.js';
