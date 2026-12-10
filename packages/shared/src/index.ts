@@ -1,4 +1,5 @@
 export * from './atenciones/atencion.schema.js';
+export * from './atenciones/atencion-virtual.schema.js';
 export * from './atenciones/documentos-clinicos.js';
 export * from './atenciones/envio.schema.js';
 export * from './atenciones/reglas.js';

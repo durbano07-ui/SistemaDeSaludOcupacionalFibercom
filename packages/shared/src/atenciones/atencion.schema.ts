@@ -198,6 +198,8 @@ export const nuevaAtencionSchema = z
     receta: recetaSchema.optional(),
     certificado: certificadoSchema.optional(),
     proximaCita: fechaOpcionalSchema,
+    /** Reunión de Google Meet de la que sale esta atención (atención virtual). */
+    idReunionVirtual: z.number().int().positive().optional(),
   })
   .superRefine((datos, ctx) => {
     // RN-04: la fecha no puede ser futura. Solo se compara el día (hora de Ecuador); la hora se
