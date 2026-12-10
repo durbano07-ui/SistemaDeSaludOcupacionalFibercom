@@ -6,6 +6,7 @@ export * from './atenciones/respuestas.schema.js';
 export * from './atenciones/textos-atencion.js';
 export * from './auth/auth.schema.js';
 export * from './auth/google.schema.js';
+export * from './base-datos/base-datos.schema.js';
 export * from './catalogos/catalogo.schema.js';
 export * from './estadisticas/estadisticas.schema.js';
 export * from './fechas/fechas.js';
