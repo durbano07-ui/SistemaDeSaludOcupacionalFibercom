@@ -34,6 +34,7 @@ model Atencion {
   recetaMedica            RecetaMedica?
   diagnosticosAdicionales AtencionDiagnostico[]
   enviosDocumento         EnvioDocumento[]
+  reunionVirtual          ReunionVirtual?
 
   @@index([idCaso], map: "ix_atencion_caso")
   @@index([idCie10], map: "ix_atencion_cie10")
@@ -311,6 +312,8 @@ model Usuario {
   permisosExtra             UsuarioPermiso[]                @relation("PermisosExtra")
   metasSstActualizadas      MetaSst[]
   documentosEnviados        EnvioDocumento[]
+  reunionesComoPaciente     ReunionVirtual[]                @relation("ReunionPaciente")
+  reunionesComoMedico       ReunionVirtual[]                @relation("ReunionMedico")
 
   @@index([apellidos, nombres], map: "ix_usuario_apellidos_nombres")
   @@index([idBase], map: "ix_usuario_base")
@@ -570,6 +573,41 @@ model EnvioDocumento {
   @@index([idUsuarioEnvia], map: "ix_envio_usuario")
   @@index([fecha], map: "ix_envio_fecha")
   @@map("envio_documento")
+}
+
+/// Reuniones de Google Meet de la atención virtual
+model ReunionVirtual {
+  idReunion       Int                       @id @default(autoincrement()) @map("id_reunion") @db.UnsignedInt
+  /// Paciente
+  idUsuario       Int                       @map("id_usuario") @db.UnsignedInt
+  /// Médico que inició la reunión
+  idUsuarioMedico Int                       @map("id_usuario_medico") @db.UnsignedInt
+  /// Atención registrada a partir de la reunión (una por reunión)
+  idAtencion      Int?                      @unique(map: "uk_reunion_atencion") @map("id_atencion") @db.UnsignedInt
+  /// Enlace de Google Meet (https://meet.google.com/...)
+  enlace          String                    @db.VarChar(255)
+  /// Id del evento en el calendario de la cuenta de Google del consultorio
+  idEventoGoogle  String                    @map("id_evento_google") @db.VarChar(255)
+  /// Correo al que se envió el enlace
+  correo          String                    @db.VarChar(150)
+  estadoEnvio     ReunionVirtualEstadoEnvio @map("estado_envio")
+  /// Motivo del fallo que devolvió el servidor de correo
+  errorEnvio      String?                   @map("error_envio") @db.VarChar(255)
+  inicio          DateTime                  @default(now()) @db.DateTime(0)
+  paciente        Usuario                   @relation("ReunionPaciente", fields: [idUsuario], references: [idUsuario], map: "fk_reunion_paciente")
+  medico          Usuario                   @relation("ReunionMedico", fields: [idUsuarioMedico], references: [idUsuario], onUpdate: Restrict, map: "fk_reunion_medico")
+  atencion        Atencion?                 @relation(fields: [idAtencion], references: [idAtencion], onDelete: Restrict, map: "fk_reunion_atencion")
+
+  @@index([idUsuario, inicio], map: "ix_reunion_paciente")
+  @@index([idUsuarioMedico, inicio], map: "ix_reunion_medico")
+  @@map("reunion_virtual")
+}
+
+enum ReunionVirtualEstadoEnvio {
+  enviado
+  fallido
+
+  @@map("reunion_virtual_estado_envio")
 }
 
 enum DepartamentoEstado {

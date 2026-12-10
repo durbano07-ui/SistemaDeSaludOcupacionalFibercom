@@ -32,6 +32,7 @@ services:
       - ../bd/06-medicamento-texto.sql:/docker-entrypoint-initdb.d/06-medicamento-texto.sql:ro
       - ../bd/07-envio-documentos.sql:/docker-entrypoint-initdb.d/07-envio-documentos.sql:ro
       - ../bd/08-login-google.sql:/docker-entrypoint-initdb.d/08-login-google.sql:ro
+      - ../bd/09-reunion-virtual.sql:/docker-entrypoint-initdb.d/09-reunion-virtual.sql:ro
       - ./99-base-pruebas.sh:/docker-entrypoint-initdb.d/99-base-pruebas.sh:ro
     healthcheck:
       test: ['CMD', 'healthcheck.sh', '--connect', '--innodb_initialized']
