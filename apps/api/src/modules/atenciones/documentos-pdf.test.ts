@@ -95,6 +95,9 @@ describe('htmlReceta', () => {
     expect(t).toContain('PARACETAMOL 500 MG');
     expect(t).toContain('TOMAR 1 TABLETA CADA 8 HORAS DURANTE 2 DÍAS');
     expect(t).toContain('Ninguna registrada');
+    // Diagnóstico: solo el código, sin la descripción
+    expect(t).toContain('Diagnóstico: S61.0');
+    expect(t).not.toContain('Herida de dedo');
     expect(t).toContain('Próxima cita: 03/12/2026');
     expect(t).toContain('Conserve esta receta para futuras consultas | 09/12/2026 10:30');
   });
