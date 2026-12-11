@@ -15,7 +15,7 @@ interface BuscadorCie10Props {
   error?: string;
 }
 
-/** Buscador de un diagnóstico CIE-10 por código o texto (desde 2 caracteres, 300 ms). */
+/** Buscador de un diagnóstico CIE-10 por código o texto (desde la primera letra, 300 ms). */
 export function BuscadorCie10({ id, titulo, elegido, onElegir, ayuda, error }: BuscadorCie10Props) {
   const [texto, setTexto] = useState('');
   const busqueda = useBuscarCie10(useRetardado(texto, 300));

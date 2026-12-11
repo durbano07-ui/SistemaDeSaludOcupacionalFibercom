@@ -9,15 +9,23 @@ const palabras = (texto: string) => texto.split(/\s+/).filter(Boolean).slice(0, 
 export class CatalogosService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** CIE-10 activos cuyo código empieza con el texto o cuya descripción contiene cada palabra. */
+  /**
+   * CIE-10 activos cuyo código empieza con el texto o cuya descripción contiene cada palabra.
+   * Con un solo carácter busca solo por código: "m" lista M00, M01…, no todo lo que tenga una m.
+   */
   async buscarCie10(texto: string): Promise<Cie10[]> {
+    const porCodigo = { idCie10: { startsWith: texto.toUpperCase() } };
     const filas = await this.prisma.cie10.findMany({
       where: {
         estado: 'activo',
-        OR: [
-          { idCie10: { startsWith: texto.toUpperCase() } },
-          { AND: palabras(texto).map((p) => ({ descripcion: { contains: p } })) },
-        ],
+        ...(texto.length === 1
+          ? porCodigo
+          : {
+              OR: [
+                porCodigo,
+                { AND: palabras(texto).map((p) => ({ descripcion: { contains: p } })) },
+              ],
+            }),
       },
       orderBy: { idCie10: 'asc' },
       take: 20,

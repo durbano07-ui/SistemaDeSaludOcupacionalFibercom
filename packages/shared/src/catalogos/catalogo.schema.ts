@@ -9,6 +9,15 @@ export const busquedaSchema = z.object({
     .max(100, 'Máximo 100 caracteres'),
 });
 
+/** Búsqueda de CIE-10: desde 1 carácter, para ver los códigos de una letra (M → M00, M01…). */
+export const busquedaCie10Schema = z.object({
+  q: z
+    .string({ error: 'Escribe al menos 1 carácter' })
+    .trim()
+    .min(1, 'Escribe al menos 1 carácter')
+    .max(100, 'Máximo 100 caracteres'),
+});
+
 export const cie10Schema = z.object({
   codigo: z.string(),
   descripcion: z.string(),

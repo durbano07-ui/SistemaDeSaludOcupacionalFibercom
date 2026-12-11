@@ -99,7 +99,8 @@ export function useBuscarCie10(q: string) {
   return useQuery({
     queryKey: claves.cie10(termino),
     queryFn: () => pedir(`/cie10${conQ(termino)}`, listaCie10Schema),
-    enabled: termino.length >= MIN_BUSQUEDA,
+    // Desde la primera letra del código (M → M00, M01…)
+    enabled: termino.length >= 1,
     staleTime: 5 * 60_000,
   });
 }
