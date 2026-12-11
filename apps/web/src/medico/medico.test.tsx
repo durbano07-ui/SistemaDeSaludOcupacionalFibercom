@@ -399,9 +399,26 @@ describe('Modal Nueva atención', () => {
         .getAllByRole('option')
         .map((o) => o.textContent),
     ).toEqual(['cada 8 horas', 'cada 12 horas', 'cada 24 horas', 'cada 48 horas']);
+    expect(
+      within(duracion)
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual([
+      '1 día',
+      '2 días',
+      '3 días',
+      '4 días',
+      '5 días',
+      '6 días',
+      '7 días',
+      '8 días',
+      '9 días',
+      '10 días',
+      '30 días',
+    ]);
 
-    await usuario.selectOptions(duracion, '7 días');
-    expect(duracion).toHaveValue('7 días');
+    await usuario.selectOptions(duracion, '30 días');
+    expect(duracion).toHaveValue('30 días');
   });
 
   it('el tratamiento se llena con la receta y las recomendaciones, y se puede corregir', async () => {

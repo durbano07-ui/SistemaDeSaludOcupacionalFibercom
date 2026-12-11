@@ -27,7 +27,7 @@ import {
   type Cie10,
   coincidenciasAlergia,
   DOSIS_PREDETERMINADA,
-  DURACIONES_RECETA,
+  DURACION_PREDETERMINADA,
   fechaLocal,
   fechaSchema,
   FRECUENCIAS_RECETA,
@@ -469,7 +469,7 @@ export function ModalNuevaAtencion({
       cantidad: '',
       dosis: DOSIS_PREDETERMINADA,
       frecuencia: FRECUENCIAS_RECETA[0],
-      duracion: DURACIONES_RECETA[0],
+      duracion: DURACION_PREDETERMINADA,
       indicaciones: '',
     });
   }, [filas]);
