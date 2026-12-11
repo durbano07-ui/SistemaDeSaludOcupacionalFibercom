@@ -27,7 +27,7 @@ import {
   type Cie10,
   coincidenciasAlergia,
   DOSIS_PREDETERMINADA,
-  DURACIONES_RECETA,
+  DURACION_PREDETERMINADA,
   fechaLocal,
   fechaSchema,
   FRECUENCIAS_RECETA,
@@ -63,6 +63,8 @@ import { type NovedadesCuerpo, SiluetaCuerpo } from './SiluetaCuerpo';
 
 interface ModalNuevaAtencionProps {
   paciente: ResumenPaciente;
+  /** Reunión de Google Meet de la que sale la atención (atención virtual). */
+  idReunionVirtual?: number;
   onCerrar: () => void;
   onGuardada: (atencion: AtencionRegistrada) => void;
 }
@@ -192,7 +194,12 @@ function Etapa({
 }
 
 /** Modal "Nueva atención": atención, evolución, signos vitales, receta, certificado y próxima cita. */
-export function ModalNuevaAtencion({ paciente, onCerrar, onGuardada }: ModalNuevaAtencionProps) {
+export function ModalNuevaAtencion({
+  paciente,
+  idReunionVirtual,
+  onCerrar,
+  onGuardada,
+}: ModalNuevaAtencionProps) {
   const caso = paciente.casoAbierto;
   const registrar = useRegistrarAtencion(paciente.id);
   const idUsuario = useAuth().usuario?.id ?? 0;
@@ -334,7 +341,9 @@ export function ModalNuevaAtencion({ paciente, onCerrar, onGuardada }: ModalNuev
         return;
       }
       try {
-        const guardada = await registrar.mutateAsync(datos);
+        const guardada = await registrar.mutateAsync(
+          idReunionVirtual === undefined ? datos : { ...datos, idReunionVirtual },
+        );
         borrarBorrador(idUsuario, paciente.id);
         onGuardada(guardada);
       } catch (error) {
@@ -460,7 +469,7 @@ export function ModalNuevaAtencion({ paciente, onCerrar, onGuardada }: ModalNuev
       cantidad: '',
       dosis: DOSIS_PREDETERMINADA,
       frecuencia: FRECUENCIAS_RECETA[0],
-      duracion: DURACIONES_RECETA[0],
+      duracion: DURACION_PREDETERMINADA,
       indicaciones: '',
     });
   }, [filas]);
@@ -517,7 +526,7 @@ export function ModalNuevaAtencion({ paciente, onCerrar, onGuardada }: ModalNuev
       selectorPrimaryFocus="#atencion-motivo"
     >
       <ModalHeader
-        title="Nueva atención"
+        title={idReunionVirtual === undefined ? 'Nueva atención' : 'Nueva atención virtual'}
         label={`${paciente.apellidos} ${paciente.nombres}`}
         closeModal={pedirCierre}
         iconDescription="Cerrar"

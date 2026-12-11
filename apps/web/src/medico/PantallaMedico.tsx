@@ -39,7 +39,8 @@ export function PantallaMedico() {
   const idPaciente = Number(parametros.get('paciente')) || null;
   const resumen = useResumenPaciente(verDatosClinicos ? idPaciente : null);
   const [buscando, setBuscando] = useState(false);
-  const [registrando, setRegistrando] = useState(false);
+  /** null: cerrado; con `idReunionVirtual` la atención sale de una atención virtual. */
+  const [registrando, setRegistrando] = useState<{ idReunionVirtual?: number } | null>(null);
   const [registrada, setRegistrada] = useState<AtencionRegistrada | null>(null);
   const paciente = resumen.data;
 
@@ -123,7 +124,7 @@ export function PantallaMedico() {
                 <TabPanel>
                   <PestanaAtenciones
                     paciente={paciente}
-                    onNuevaAtencion={() => setRegistrando(true)}
+                    onNuevaAtencion={(idReunionVirtual) => setRegistrando({ idReunionVirtual })}
                   />
                 </TabPanel>
                 <TabPanel>
@@ -149,9 +150,10 @@ export function PantallaMedico() {
       {registrando && paciente && (
         <ModalNuevaAtencion
           paciente={paciente}
-          onCerrar={() => setRegistrando(false)}
+          idReunionVirtual={registrando.idReunionVirtual}
+          onCerrar={() => setRegistrando(null)}
           onGuardada={(atencion) => {
-            setRegistrando(false);
+            setRegistrando(null);
             setRegistrada(atencion);
           }}
         />

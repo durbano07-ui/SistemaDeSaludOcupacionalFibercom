@@ -38,6 +38,7 @@ export const TABLAS_PERMITIDAS: Readonly<Record<string, ModoTabla>> = {
   receta_medica: 'lectura',
   receta_detalle: 'lectura',
   envio_documento: 'lectura',
+  reunion_virtual: 'lectura',
 };
 
 /** Columnas que nunca salen de la API (ni se pueden buscar ni ordenar por ellas). */

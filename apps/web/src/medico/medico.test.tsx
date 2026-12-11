@@ -3,13 +3,14 @@ import type {
   AtencionListada,
   HistoriaDetalle,
   ResumenPaciente,
+  ReunionVirtual,
 } from '@smo/shared';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ultimosMeses } from '../lib/fecha';
-import { renderizarEn, USUARIO_MEDICO } from '../test/renderizar';
+import { problema, renderizarEn, USUARIO_MEDICO } from '../test/renderizar';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -28,6 +29,7 @@ function resumen(cambios: Partial<ResumenPaciente> = {}): ResumenPaciente {
     cargo: 'Técnico instalador',
     departamento: 'Operaciones técnicas',
     base: 'Guaranda',
+    correo: 'luis.chimbo@gmail.com',
     alergias: 'Penicilina',
     condiciones: [{ tipo: 'discapacidad', nombre: 'Discapacidad física', detalle: '40 %' }],
     casoAbierto: {
@@ -397,9 +399,26 @@ describe('Modal Nueva atención', () => {
         .getAllByRole('option')
         .map((o) => o.textContent),
     ).toEqual(['cada 8 horas', 'cada 12 horas', 'cada 24 horas', 'cada 48 horas']);
+    expect(
+      within(duracion)
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual([
+      '1 día',
+      '2 días',
+      '3 días',
+      '4 días',
+      '5 días',
+      '6 días',
+      '7 días',
+      '8 días',
+      '9 días',
+      '10 días',
+      '30 días',
+    ]);
 
-    await usuario.selectOptions(duracion, '7 días');
-    expect(duracion).toHaveValue('7 días');
+    await usuario.selectOptions(duracion, '30 días');
+    expect(duracion).toHaveValue('30 días');
   });
 
   it('el tratamiento se llena con la receta y las recomendaciones, y se puede corregir', async () => {
@@ -1082,5 +1101,134 @@ describe('Pestaña Historia clínica', () => {
     await usuario.click(await screen.findByRole('tab', { name: 'Historia clínica' }));
     expect(await screen.findByText('Hipertensión arterial')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Editar' })).not.toBeInTheDocument();
+  });
+});
+
+describe('Atención virtual (Google Meet)', () => {
+  const CARGA = { timeout: 5000 };
+  const ENLACE = 'https://meet.google.com/abc-defg-hij';
+  const reunion = (cambios: Partial<ReunionVirtual> = {}): ReunionVirtual => ({
+    id: 12,
+    idPaciente: 5,
+    idAtencion: null,
+    enlace: ENLACE,
+    correo: 'luis.chimbo@gmail.com',
+    estadoEnvio: 'enviado',
+    errorEnvio: null,
+    // 15:05 UTC = 10:05 en Ecuador
+    inicio: '2026-12-10T15:05:00.000Z',
+    ...cambios,
+  });
+  const PENDIENTE = '/api/v1/atenciones-virtuales/pendiente?idPaciente=5';
+
+  it('crea la reunión, envía el enlace y ofrece abrir Meet y registrar la atención', async () => {
+    const usuario = userEvent.setup();
+    let cuerpo: unknown;
+    abrirPaciente(resumen(), {
+      [PENDIENTE]: () => Response.json({ reunion: null }),
+      'POST /api/v1/atenciones-virtuales': (init?: RequestInit) => {
+        cuerpo = JSON.parse(String(init?.body));
+        return Response.json(reunion(), { status: 201 });
+      },
+    });
+
+    await usuario.click(await screen.findByRole('button', { name: 'Atención virtual' }, CARGA));
+    const modal = await screen.findByRole('dialog', { name: 'Atención virtual' });
+    expect(within(modal).getByText('luis.chimbo@gmail.com')).toBeInTheDocument();
+    await usuario.click(
+      within(modal).getByRole('button', { name: 'Crear reunión y enviar enlace' }),
+    );
+
+    expect(await within(modal).findByText('Reunión de Google Meet creada')).toBeInTheDocument();
+    expect(cuerpo).toEqual({ idPaciente: 5 });
+    expect(within(modal).getByText(/Enlace enviado a/)).toHaveTextContent(
+      'Enlace enviado a luis.chimbo@gmail.com.',
+    );
+    const meet = within(modal).getByRole('link', { name: /Abrir Google Meet/ });
+    expect(meet).toHaveAttribute('href', ENLACE);
+    expect(meet).toHaveAttribute('target', '_blank');
+
+    // Queda el aviso de la reunión en curso para volver después
+    await usuario.click(within(modal).getByRole('button', { name: 'Registrar la atención' }));
+    expect(await screen.findByText('Nueva atención virtual')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Atención virtual en curso' })).toHaveTextContent(
+      'Iniciada a las 10:05.',
+    );
+  });
+
+  it('sin correo registrado no se puede crear la reunión', async () => {
+    const usuario = userEvent.setup();
+    abrirPaciente(resumen({ correo: null }), {
+      [PENDIENTE]: () => Response.json({ reunion: null }),
+    });
+
+    await usuario.click(await screen.findByRole('button', { name: 'Atención virtual' }, CARGA));
+    const modal = await screen.findByRole('dialog', { name: 'Atención virtual' });
+    expect(within(modal).getByText('El paciente no tiene correo registrado')).toBeInTheDocument();
+    expect(
+      within(modal).getByRole('button', { name: 'Crear reunión y enviar enlace' }),
+    ).toBeDisabled();
+  });
+
+  it('muestra el error de Google sin cerrar el modal', async () => {
+    const usuario = userEvent.setup();
+    abrirPaciente(resumen(), {
+      [PENDIENTE]: () => Response.json({ reunion: null }),
+      'POST /api/v1/atenciones-virtuales': () =>
+        problema(
+          503,
+          'La cuenta de Google del consultorio ya no tiene permiso para crear reuniones.',
+        ),
+    });
+
+    await usuario.click(await screen.findByRole('button', { name: 'Atención virtual' }, CARGA));
+    const modal = await screen.findByRole('dialog', { name: 'Atención virtual' });
+    await usuario.click(
+      within(modal).getByRole('button', { name: 'Crear reunión y enviar enlace' }),
+    );
+    expect(
+      await within(modal).findByText(
+        'La cuenta de Google del consultorio ya no tiene permiso para crear reuniones.',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('reunión en curso con el correo fallido: se reenvía el enlace', async () => {
+    const usuario = userEvent.setup();
+    abrirPaciente(resumen(), {
+      [PENDIENTE]: () =>
+        Response.json({ reunion: reunion({ estadoEnvio: 'fallido', errorEnvio: '550' }) }),
+      'POST /api/v1/atenciones-virtuales/12/reenviar': () => Response.json(reunion()),
+    });
+
+    const aviso = await screen.findByRole('region', { name: 'Atención virtual en curso' }, CARGA);
+    expect(
+      within(aviso).getByText('No se pudo enviar el enlace a luis.chimbo@gmail.com.'),
+    ).toBeVisible();
+    await usuario.click(within(aviso).getByRole('button', { name: 'Reenviar enlace' }));
+    expect(await within(aviso).findByText(/Enlace enviado a/)).toBeInTheDocument();
+  });
+
+  it('la atención registrada desde la reunión lleva su id', async () => {
+    let cuerpo: Record<string, unknown> | undefined;
+    abrirPaciente(resumen({ casoAbierto: null }), {
+      [PENDIENTE]: () => Response.json({ reunion: reunion() }),
+      'POST /api/v1/atenciones': (init?: RequestInit) => {
+        cuerpo = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        return problema(409, 'Detenido en la prueba');
+      },
+    });
+    const aviso = await screen.findByRole('region', { name: 'Atención virtual en curso' }, CARGA);
+    const usuario = userEvent.setup();
+    await usuario.click(within(aviso).getByRole('button', { name: 'Registrar la atención' }));
+    const modal = await screen.findByRole('dialog', { name: 'Nueva atención' });
+
+    await usuario.type(within(modal).getByLabelText('Motivo'), 'Control virtual');
+    await usuario.type(within(modal).getByLabelText('Enfermedad actual'), 'Seguimiento');
+    await irAEtapa(usuario, modal, 'Diagnóstico');
+    await elegirEnCombo(usuario, 'Diagnóstico principal (CIE-10)', 'M54', /M54\.5/);
+    await usuario.click(screen.getByRole('button', { name: 'Guardar atención' }));
+
+    await waitFor(() => expect(cuerpo).toMatchObject({ idPaciente: 5, idReunionVirtual: 12 }));
   });
 });

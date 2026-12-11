@@ -47,6 +47,8 @@ export const resumenPacienteSchema = z.object({
   cargo: z.string(),
   departamento: z.string(),
   base: z.string(),
+  /** Correo registrado (para enviar documentos y el enlace de la atención virtual). */
+  correo: z.string().nullable(),
   /** Texto de la historia clínica, o null si no hay alergias registradas. */
   alergias: z.string().nullable(),
   condiciones: z.array(condicionPrioritariaSchema),

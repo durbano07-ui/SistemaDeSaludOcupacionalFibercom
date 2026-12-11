@@ -129,7 +129,7 @@ export const detalleRecetaSchema = z.object({
   indicaciones: textoOpcional(255),
 });
 
-/** Opciones del formulario de receta; la primera de cada lista es la predeterminada. */
+/** Opciones del formulario de receta; la primera frecuencia es la predeterminada. */
 export const DOSIS_PREDETERMINADA = '1 tableta';
 export const FRECUENCIAS_RECETA = [
   'cada 8 horas',
@@ -137,7 +137,21 @@ export const FRECUENCIAS_RECETA = [
   'cada 24 horas',
   'cada 48 horas',
 ] as const;
-export const DURACIONES_RECETA = ['3 días', '5 días', '7 días'] as const;
+/** De 1 a 10 días y 30 días (tratamientos de un mes). */
+export const DURACIONES_RECETA = [
+  '1 día',
+  '2 días',
+  '3 días',
+  '4 días',
+  '5 días',
+  '6 días',
+  '7 días',
+  '8 días',
+  '9 días',
+  '10 días',
+  '30 días',
+] as const;
+export const DURACION_PREDETERMINADA = '3 días';
 
 export const recetaSchema = z.object({
   medicamentos: z.array(detalleRecetaSchema).max(20, 'Máximo 20 medicamentos por receta'),
@@ -198,6 +212,8 @@ export const nuevaAtencionSchema = z
     receta: recetaSchema.optional(),
     certificado: certificadoSchema.optional(),
     proximaCita: fechaOpcionalSchema,
+    /** Reunión de Google Meet de la que sale esta atención (atención virtual). */
+    idReunionVirtual: z.number().int().positive().optional(),
   })
   .superRefine((datos, ctx) => {
     // RN-04: la fecha no puede ser futura. Solo se compara el día (hora de Ecuador); la hora se

@@ -4,6 +4,7 @@ import { LoggerModule } from 'nestjs-pino';
 
 import { PdfModule } from './common/pdf/pdf.module.js';
 import { ENTORNO, type Entorno } from './config/entorno.js';
+import { AtencionVirtualModule } from './modules/atencion-virtual/atencion-virtual.module.js';
 import { AtencionesModule } from './modules/atenciones/atenciones.module.js';
 import { AuditoriaModule } from './modules/auditoria/auditoria.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
@@ -59,6 +60,7 @@ export class AppModule {
         CatalogosModule,
         PacientesModule,
         AtencionesModule,
+        AtencionVirtualModule,
         PdfModule,
         ReportesModule,
         EstadisticasModule,
