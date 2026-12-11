@@ -69,6 +69,11 @@ function abrirPaciente(paciente: ResumenPaciente, respuestas = {}) {
         Response.json({ mes: MES, atenciones: [atencionListada(1), atencionListada(3)] }),
       '/api/v1/cie10?q=S61': () =>
         Response.json([{ codigo: 'S61.0', descripcion: 'Herida de dedo(s) de la mano' }]),
+      '/api/v1/cie10?q=M': () =>
+        Response.json([
+          { codigo: 'M00', descripcion: 'Artritis piógena' },
+          { codigo: 'M01', descripcion: 'Infecciones directas de la articulación' },
+        ]),
       '/api/v1/cie10?q=M54': () =>
         Response.json([{ codigo: 'M54.5', descripcion: 'Lumbago no especificado' }]),
       '/api/v1/medicamentos?q=amoxicilina': () =>
@@ -302,6 +307,17 @@ describe('Modal Nueva atención', () => {
     await irAEtapa(usuario, modal, 'Consulta');
     expect(within(modal).getByRole('radio', { name: 'Subsecuente' })).toBeChecked();
     expect(within(modal).getByText(/Se sumará al caso abierto M54\.5/)).toBeInTheDocument();
+  });
+
+  it('el diagnóstico muestra resultados desde la primera letra del código', async () => {
+    abrirPaciente(resumen());
+    const { usuario, modal } = await abrirNuevaAtencion();
+
+    await irAEtapa(usuario, modal, 'Diagnóstico');
+    await elegirEnCombo(usuario, 'Diagnóstico principal (CIE-10)', 'M', /M01/);
+    expect(
+      within(modal).getByRole('combobox', { name: 'Diagnóstico principal (CIE-10)' }),
+    ).toHaveValue('M01 — Infecciones directas de la articulación');
   });
 
   it('con un CIE-10 S o T aparece "¿Ocurrió en el trabajo?" y es obligatoria', async () => {

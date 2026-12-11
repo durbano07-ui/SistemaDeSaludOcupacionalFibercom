@@ -496,6 +496,13 @@ describe('Atenciones médicas (integración)', () => {
     const porTexto = await obtener('/cie10?q=infeccion vias').expect(200);
     expect(porTexto.body.map((c: { codigo: string }) => c.codigo)).toContain('J06.9');
 
+    // Con una sola letra busca solo por código: "m" no trae diagnósticos de otras letras
+    const porLetra = await obtener('/cie10?q=m').expect(200);
+    const codigosM = porLetra.body.map((c: { codigo: string }) => c.codigo);
+    expect(codigosM.length).toBeGreaterThan(0);
+    expect(codigosM.every((c: string) => c.startsWith('M'))).toBe(true);
+    await obtener('/cie10?q=').expect(400);
+
     const porGrupo = await obtener('/medicamentos?q=penicilina').expect(200);
     expect(porGrupo.body).toContainEqual(
       expect.objectContaining({

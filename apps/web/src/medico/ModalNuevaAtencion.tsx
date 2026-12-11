@@ -702,7 +702,7 @@ export function ModalNuevaAtencion({
               <BuscadorCie10
                 id="atencion-cie10"
                 titulo="Diagnóstico principal (CIE-10)"
-                ayuda="Abre o continúa el caso. Escribe al menos 2 caracteres."
+                ayuda="Abre o continúa el caso. Escribe el código o el diagnóstico."
                 elegido={cie10}
                 onElegir={(elegido) => {
                   setCie10(elegido);
