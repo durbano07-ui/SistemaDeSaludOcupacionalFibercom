@@ -59,7 +59,7 @@ const ESTILOS = `
   .smo-receta__dato { display: flex; flex-direction: column; }
   .smo-receta__dato dt { font-size: 0.75rem; font-weight: 700; }
   .smo-receta__dato--ancho { grid-column: span 2; }
-  .smo-receta__diagnostico { display: block; }
+  .smo-receta__diagnostico { display: inline-block; margin-right: 0.375rem; }
   .smo-receta__codigo { display: inline-block; padding: 0 0.375rem; background: ${NEGRO};
                         border-radius: 0.5rem; color: #fff; font-size: 0.75rem;
                         font-weight: 700; }
@@ -208,7 +208,7 @@ export function htmlReceta(detalle: AtencionDetalle, ahora = new Date()): string
     diagnosticos(detalle)
       .map(
         (d) =>
-          `<span class="smo-receta__diagnostico"><span class="smo-receta__codigo">${h(d.codigo)}</span> ${h(d.descripcion)}</span>`,
+          `<span class="smo-receta__diagnostico"><span class="smo-receta__codigo">${h(d.codigo)}</span></span>`,
       )
       .join(''),
     true,

@@ -103,8 +103,10 @@ $gris-texto: #525252;
     }
   }
 
+  // Solo el código: varios diagnósticos van uno al lado del otro
   &__diagnostico {
-    display: block;
+    display: inline-block;
+    margin-right: 0.375rem;
   }
 
   &__codigo {

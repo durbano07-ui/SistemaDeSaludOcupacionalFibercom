@@ -872,6 +872,10 @@ describe('Enviar receta y certificado por correo', () => {
 
     await usuario.click(await screen.findByRole('link', { name: 'Ver receta' }));
     const receta = await screen.findByRole('dialog', { name: 'Receta médica' });
+    // Diagnóstico de la receta: solo los códigos, sin la descripción
+    const datos = await within(receta).findByRole('region', { name: 'Datos del paciente' });
+    expect(datos).toHaveTextContent('Diagnóstico:M54.5R51');
+    expect(datos).not.toHaveTextContent('Lumbago');
     await usuario.click(await within(receta).findByRole('button', { name: 'Enviar por correo' }));
 
     // Confirmación: el médico no escribe el correo, se usa el registrado

@@ -84,8 +84,9 @@ export function Receta({ detalle }: { detalle: AtencionDetalle }) {
             <dt>Diagnóstico:</dt>
             <dd>
               {diagnosticos(detalle).map((d) => (
+                // En la receta solo va el código; la descripción queda en el certificado
                 <span key={d.codigo} className="smo-receta__diagnostico">
-                  <span className="smo-receta__codigo">{d.codigo}</span> {d.descripcion}
+                  <span className="smo-receta__codigo">{d.codigo}</span>
                 </span>
               ))}
             </dd>
