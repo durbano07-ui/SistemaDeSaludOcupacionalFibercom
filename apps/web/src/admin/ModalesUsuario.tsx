@@ -15,6 +15,9 @@ import {
   cambioContrasenaSchema,
   type CodigoPermiso,
   type OpcionesUsuarios,
+  type PersonalEdicion,
+  personalEdicionSchema,
+  ROL_SIN_BASE_NI_CARGO,
   usuarioEdicionSchema,
   type UsuarioNuevo,
   usuarioNuevoSchema,
@@ -28,6 +31,7 @@ import { ErrorApi } from '../lib/api';
 import {
   useCambiarEstado,
   useGuardarPermisos,
+  useGuardarPersonal,
   useGuardarUsuario,
   useRestablecerContrasena,
 } from '../lib/consultas-usuarios';
@@ -83,7 +87,7 @@ export function ModalUsuario({
           sexo: usuario.sexo,
           fechaNacimiento: usuario.fechaNacimiento,
           correo: usuario.correo ?? '',
-          nombreUsuario: usuario.nombreUsuario,
+          nombreUsuario: usuario.nombreUsuario ?? '',
           rol: usuario.rol?.codigo,
           idBase: String(usuario.base.id),
           idCargo: String(usuario.cargo.id),
@@ -92,7 +96,8 @@ export function ModalUsuario({
       : { correo: '', codigoMedico: '', idBase: '', idCargo: '' },
   });
 
-  const esMedico = watch('rol') === 'medico_ocupacional';
+  // El médico no elige base ni cargo: atiende al personal de todas las bases
+  const esMedico = watch('rol') === ROL_SIN_BASE_NI_CARGO;
   // Si su cargo ya está inactivo, igual debe aparecer para no cambiarlo sin querer
   const cargos =
     usuario && !opciones.cargos.some((c) => c.id === usuario.cargo.id)
@@ -245,28 +250,32 @@ export function ModalUsuario({
           <fieldset>
             <legend>Trabajo</legend>
             <div className="smo-formulario__fila">
-              <Select
-                id="usuario-base"
-                labelText="Base"
-                {...campo('idBase')}
-                {...register('idBase')}
-              >
-                <SelectItem value="" text="Elige" />
-                {opciones.bases.map((b) => (
-                  <SelectItem key={b.id} value={String(b.id)} text={b.nombre} />
-                ))}
-              </Select>
-              <Select
-                id="usuario-cargo"
-                labelText="Cargo"
-                {...campo('idCargo')}
-                {...register('idCargo')}
-              >
-                <SelectItem value="" text="Elige" />
-                {cargos.map((c) => (
-                  <SelectItem key={c.id} value={String(c.id)} text={c.nombre} />
-                ))}
-              </Select>
+              {!esMedico && (
+                <>
+                  <Select
+                    id="usuario-base"
+                    labelText="Base"
+                    {...campo('idBase')}
+                    {...register('idBase')}
+                  >
+                    <SelectItem value="" text="Elige" />
+                    {opciones.bases.map((b) => (
+                      <SelectItem key={b.id} value={String(b.id)} text={b.nombre} />
+                    ))}
+                  </Select>
+                  <Select
+                    id="usuario-cargo"
+                    labelText="Cargo"
+                    {...campo('idCargo')}
+                    {...register('idCargo')}
+                  >
+                    <SelectItem value="" text="Elige" />
+                    {cargos.map((c) => (
+                      <SelectItem key={c.id} value={String(c.id)} text={c.nombre} />
+                    ))}
+                  </Select>
+                </>
+              )}
               {esMedico && (
                 <TextInput
                   id="usuario-codigo-medico"
@@ -286,6 +295,179 @@ export function ModalUsuario({
           </Button>
           <Button type="submit" disabled={isSubmitting || (usuario !== null && !isDirty)}>
             {usuario ? 'Guardar cambios' : 'Crear usuario'}
+          </Button>
+        </ModalFooter>
+      </form>
+    </ComposedModal>
+  );
+}
+
+// ------------------------------------------------------------ editar personal
+
+interface ModalPersonalProps {
+  persona: UsuarioRespuesta;
+  opciones: OpcionesUsuarios;
+  onCerrar: () => void;
+  onGuardado: (persona: UsuarioRespuesta) => void;
+}
+
+/** Datos de alguien del personal: no inicia sesión, así que no tiene usuario, rol ni contraseña. */
+export function ModalPersonal({ persona, opciones, onCerrar, onGuardado }: ModalPersonalProps) {
+  const guardar = useGuardarPersonal();
+  const [errorGeneral, setErrorGeneral] = useState<string | null>(null);
+  const {
+    register,
+    handleSubmit,
+    setError,
+    formState: { errors, isDirty, isSubmitting },
+  } = useFormulario(personalEdicionSchema, {
+    defaultValues: {
+      cedula: persona.cedula,
+      nombres: persona.nombres,
+      apellidos: persona.apellidos,
+      sexo: persona.sexo,
+      fechaNacimiento: persona.fechaNacimiento,
+      correo: persona.correo ?? '',
+      idBase: String(persona.base.id),
+      idCargo: String(persona.cargo.id),
+    },
+  });
+  // Si su cargo ya está inactivo, igual debe aparecer para no cambiarlo sin querer
+  const cargos = opciones.cargos.some((c) => c.id === persona.cargo.id)
+    ? opciones.cargos
+    : [...opciones.cargos, persona.cargo];
+
+  const enviar = handleSubmit(async (datos: PersonalEdicion) => {
+    setErrorGeneral(null);
+    try {
+      onGuardado(await guardar.mutateAsync({ id: persona.id, datos }));
+    } catch (error) {
+      if (error instanceof ErrorApi && error.errores?.length) {
+        for (const { campo, mensaje } of error.errores) {
+          setError(campo as FieldPath<PersonalEdicion>, { message: mensaje });
+        }
+      } else {
+        setErrorGeneral(mensajeDeError(error));
+      }
+    }
+  });
+
+  const campo = (nombre: keyof typeof errors) => ({
+    invalid: Boolean(errors[nombre]),
+    invalidText: errors[nombre]?.message,
+  });
+
+  return (
+    <ComposedModal
+      open
+      size="md"
+      className="smo-modal"
+      aria-label="Editar persona"
+      selectorPrimaryFocus="#personal-cedula"
+      onClose={onCerrar}
+    >
+      <form noValidate onSubmit={(e) => void enviar(e)}>
+        <ModalHeader
+          label="Personal sin acceso al sistema"
+          title="Editar persona"
+          iconDescription="Cerrar"
+          closeModal={onCerrar}
+        />
+        <ModalBody className="smo-usuarios__formulario">
+          {errorGeneral && (
+            <InlineNotification
+              kind="error"
+              lowContrast
+              title="No se guardaron los datos"
+              subtitle={errorGeneral}
+              onClose={() => setErrorGeneral(null)}
+            />
+          )}
+          <fieldset>
+            <legend>Datos personales</legend>
+            <div className="smo-formulario__fila">
+              <TextInput
+                id="personal-cedula"
+                labelText="Cédula"
+                inputMode="numeric"
+                maxLength={10}
+                autoComplete="off"
+                {...campo('cedula')}
+                {...register('cedula')}
+              />
+              <TextInput
+                id="personal-fecha-nacimiento"
+                type="date"
+                labelText="Fecha de nacimiento"
+                {...campo('fechaNacimiento')}
+                {...register('fechaNacimiento')}
+              />
+              <Select id="personal-sexo" labelText="Sexo" {...campo('sexo')} {...register('sexo')}>
+                <SelectItem value="mujer" text="Mujer" />
+                <SelectItem value="hombre" text="Hombre" />
+              </Select>
+            </div>
+            <div className="smo-formulario__fila">
+              <TextInput
+                id="personal-nombres"
+                labelText="Nombres"
+                maxLength={100}
+                {...campo('nombres')}
+                {...register('nombres')}
+              />
+              <TextInput
+                id="personal-apellidos"
+                labelText="Apellidos"
+                maxLength={100}
+                {...campo('apellidos')}
+                {...register('apellidos')}
+              />
+            </div>
+            <div className="smo-formulario__fila">
+              <TextInput
+                id="personal-correo"
+                type="email"
+                labelText="Correo (opcional)"
+                maxLength={150}
+                {...campo('correo')}
+                {...register('correo')}
+              />
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>Trabajo</legend>
+            <div className="smo-formulario__fila">
+              <Select
+                id="personal-base"
+                labelText="Base"
+                {...campo('idBase')}
+                {...register('idBase')}
+              >
+                <SelectItem value="" text="Elige" />
+                {opciones.bases.map((b) => (
+                  <SelectItem key={b.id} value={String(b.id)} text={b.nombre} />
+                ))}
+              </Select>
+              <Select
+                id="personal-cargo"
+                labelText="Cargo"
+                {...campo('idCargo')}
+                {...register('idCargo')}
+              >
+                <SelectItem value="" text="Elige" />
+                {cargos.map((c) => (
+                  <SelectItem key={c.id} value={String(c.id)} text={c.nombre} />
+                ))}
+              </Select>
+            </div>
+          </fieldset>
+        </ModalBody>
+        <ModalFooter className="smo-modal__pie">
+          <Button kind="secondary" disabled={isSubmitting} onClick={onCerrar}>
+            Cancelar
+          </Button>
+          <Button type="submit" disabled={isSubmitting || !isDirty}>
+            Guardar cambios
           </Button>
         </ModalFooter>
       </form>
@@ -326,7 +508,7 @@ export function ModalPermisos({ usuario, opciones, onCerrar, onGuardado }: Modal
       onClose={onCerrar}
     >
       <ModalHeader
-        label={usuario.nombreUsuario}
+        label={usuario.nombreUsuario ?? ''}
         title="Permisos del usuario"
         iconDescription="Cerrar"
         closeModal={onCerrar}
@@ -429,7 +611,7 @@ export function ModalContrasena({ usuario, onCerrar, onGuardada }: ModalContrase
     >
       <form noValidate onSubmit={(e) => void enviar(e)}>
         <ModalHeader
-          label={usuario.nombreUsuario}
+          label={usuario.nombreUsuario ?? ''}
           title="Restablecer contraseña"
           iconDescription="Cerrar"
           closeModal={onCerrar}
@@ -494,7 +676,21 @@ interface ModalEstadoProps {
 export function ModalEstado({ usuario, onCerrar, onCambiado }: ModalEstadoProps) {
   const cambiar = useCambiarEstado();
   const desactivar = usuario.estado === 'activo';
-  const titulo = desactivar ? 'Desactivar usuario' : 'Activar usuario';
+  const personal = usuario.nombreUsuario === null;
+  const titulo = desactivar
+    ? personal
+      ? 'Desactivar persona'
+      : 'Desactivar usuario'
+    : personal
+      ? 'Activar persona'
+      : 'Activar usuario';
+  const consecuencia = personal
+    ? desactivar
+      ? 'Quedará como inactiva (por ejemplo, si ya no trabaja en la empresa).'
+      : 'Volverá a estar activa.'
+    : desactivar
+      ? 'No podrá iniciar sesión y se cerrarán sus sesiones abiertas.'
+      : 'Podrá volver a iniciar sesión.';
 
   return (
     <ComposedModal open size="xs" className="smo-modal" aria-label={titulo} onClose={onCerrar}>
@@ -504,11 +700,8 @@ export function ModalEstado({ usuario, onCerrar, onCambiado }: ModalEstadoProps)
           {desactivar ? '¿Desactivar a ' : '¿Activar a '}
           <strong>
             {usuario.nombres} {usuario.apellidos}
-          </strong>{' '}
-          ({usuario.nombreUsuario})?{' '}
-          {desactivar
-            ? 'No podrá iniciar sesión y se cerrarán sus sesiones abiertas.'
-            : 'Podrá volver a iniciar sesión.'}
+          </strong>
+          {personal ? '?' : ` (${usuario.nombreUsuario})?`} {consecuencia}
         </p>
         {cambiar.isError && (
           <InlineNotification

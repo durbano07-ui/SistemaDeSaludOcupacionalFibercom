@@ -130,3 +130,36 @@ describe('permisosExtraSchema y consultaUsuariosSchema', () => {
     expect(consultaUsuariosSchema.safeParse({ rol: 'paciente' }).success).toBe(false);
   });
 });
+
+describe('médico sin base ni cargo', () => {
+  it('no pide base ni cargo al médico y los deja en null', () => {
+    const medico = usuarioNuevoSchema.parse({
+      ...valido,
+      rol: 'medico_ocupacional',
+      codigoMedico: 'MSP-1',
+      idBase: '',
+      idCargo: '',
+    });
+    expect(medico).toMatchObject({ idBase: null, idCargo: null, codigoMedico: 'MSP-1' });
+    // Aunque lleguen elegidos, el médico no los guarda
+    expect(
+      usuarioNuevoSchema.parse({ ...valido, rol: 'medico_ocupacional', codigoMedico: 'MSP-1' }),
+    ).toMatchObject({ idBase: null, idCargo: null });
+  });
+
+  it('los demás roles sí necesitan base y cargo', () => {
+    expect(mensajes(usuarioNuevoSchema.safeParse({ ...valido, idBase: '', idCargo: '' }))).toEqual({
+      idBase: 'Elige la base',
+      idCargo: 'Elige el cargo',
+    });
+    expect(
+      mensajes(usuarioEdicionSchema.safeParse({ ...valido, rol: 'administrador', idCargo: '' })),
+    ).toEqual({ idCargo: 'Elige el cargo' });
+  });
+
+  it('sin rol elegido el mensaje está en español', () => {
+    expect(mensajes(usuarioNuevoSchema.safeParse({ ...valido, rol: '' }))).toEqual({
+      rol: 'Elige el rol',
+    });
+  });
+});

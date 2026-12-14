@@ -29,6 +29,8 @@ import {
   opcionesUsuariosSchema,
   type PermisosExtra,
   permisosExtraSchema,
+  type PersonalEdicion,
+  personalEdicionSchema,
   type UsuarioEdicion,
   usuarioEdicionSchema,
   type UsuarioNuevo,
@@ -59,7 +61,7 @@ export class UsuariosController {
   }
 
   @Get()
-  @ApiOperation({ summary: 'Listar usuarios del sistema de forma paginada' })
+  @ApiOperation({ summary: 'Listar usuarios del sistema y personal de forma paginada' })
   @ApiOkResponse({ schema: esquemaOpenApi(listaUsuariosSchema) })
   listar(@Query(new ZodValidationPipe(consultaUsuariosSchema)) consulta: ConsultaUsuarios) {
     return this.usuariosService.listar(consulta);
@@ -91,6 +93,17 @@ export class UsuariosController {
     @UsuarioActual() usuario: UsuarioPeticion,
   ) {
     return this.usuariosService.actualizar(id, datos, usuario);
+  }
+
+  @Patch(':id/personal')
+  @ApiOperation({ summary: 'Editar los datos de alguien del personal (sin acceso al sistema)' })
+  @ApiBody({ schema: esquemaOpenApi(personalEdicionSchema, 'input') })
+  @ApiOkResponse({ schema: esquemaOpenApi(usuarioRespuestaSchema) })
+  actualizarPersonal(
+    @Param('id', idPipe) id: number,
+    @Body(new ZodValidationPipe(personalEdicionSchema)) datos: PersonalEdicion,
+  ) {
+    return this.usuariosService.actualizarPersonal(id, datos);
   }
 
   @Patch(':id/estado')

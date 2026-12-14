@@ -149,7 +149,7 @@ describe('Usuarios (integración)', () => {
     expect(auditoria).toMatchObject({ accion: 'crear', idUsuario: idAdmin });
     expect(auditoria?.valorNuevo).not.toContain(CLAVE_NUEVO);
 
-    const tokenNuevo = await entrar(usuario.nombreUsuario);
+    const tokenNuevo = await entrar(usuario.nombreUsuario!);
     const datosPerfil = perfilSchema.parse((await perfil(tokenNuevo).expect(200)).body);
     expect(datosPerfil).toMatchObject({ id: usuario.id, rol: { codigo: 'apoyo' } });
   });
@@ -161,7 +161,7 @@ describe('Usuarios (integración)', () => {
       datosNuevo({ cedula: existente.cedula, nombreUsuario: existente.nombreUsuario }),
     ).expect(409);
     expect(repetido.body.errores).toEqual([
-      { campo: 'cedula', mensaje: 'Ya existe un usuario con esa cédula' },
+      { campo: 'cedula', mensaje: 'Ya existe una persona con esa cédula' },
       { campo: 'nombreUsuario', mensaje: 'Ese nombre de usuario ya está en uso' },
     ]);
 
@@ -190,12 +190,38 @@ describe('Usuarios (integración)', () => {
     ]);
   });
 
-  it('lista solo usuarios del sistema, con filtros, paginación y resumen', async () => {
+  it('al médico no se le pide base ni cargo: queda con el cargo «Médico ocupacional»', async () => {
+    const creado = await crear(
+      datosNuevo({
+        rol: 'medico_ocupacional',
+        codigoMedico: 'MSP-123',
+        idBase: '',
+        idCargo: '',
+      }),
+    ).expect(201);
+    const medico = creado.body as UsuarioRespuesta;
+    expect(medico.cargo.nombre).toBe('Médico ocupacional');
+    expect(medico.rol?.codigo).toBe('medico_ocupacional');
+
+    // Editarlo sin base ni cargo no cambia nada; pasarlo a apoyo sí exige elegirlos
+    await editar(medico.id, { ...editables(medico), idBase: '', idCargo: '' }).expect(200);
+    const sinBase = await editar(medico.id, {
+      ...editables(medico),
+      rol: 'apoyo',
+      idBase: '',
+      idCargo: '',
+    }).expect(400);
+    expect((sinBase.body as { errores: { campo: string }[] }).errores.map((e) => e.campo)).toEqual(
+      expect.arrayContaining(['idBase', 'idCargo']),
+    );
+  });
+
+  it('lista usuarios del sistema y personal, con filtros, paginación y resumen', async () => {
     const apellido = `Filtro${Date.now()}`;
     const activo = await nuevoUsuario({ apellidos: `${apellido} Uno` });
     const inactivo = await nuevoUsuario({ apellidos: `${apellido} Dos` });
     await cambiarEstado(inactivo.id, 'inactivo').expect(200);
-    await pacienteNuevo(prisma, { apellidos: `${apellido} Paciente` });
+    const idPaciente = await pacienteNuevo(prisma, { apellidos: `${apellido} Paciente` });
 
     const listar = async (consulta: string) =>
       listaUsuariosSchema.parse(
@@ -203,30 +229,72 @@ describe('Usuarios (integración)', () => {
       );
 
     const todos = await listar(`q=${apellido}`);
-    expect(todos.usuarios.map((u) => u.id)).toEqual([inactivo.id, activo.id]); // por apellidos
-    expect(todos.total).toBe(2); // el paciente no aparece
+    // Por apellidos; el personal (paciente) también aparece, sin nombre de usuario
+    expect(todos.usuarios.map((u) => u.id)).toEqual([inactivo.id, idPaciente, activo.id]);
+    expect(todos.usuarios[1]).toMatchObject({ nombreUsuario: null, rol: null });
     expect(todos.resumen.total).toBeGreaterThanOrEqual(todos.resumen.activos);
+    expect(todos.resumen.total).toBeGreaterThan(todos.resumen.conAcceso);
 
-    expect((await listar(`q=${apellido}&estado=activo`)).usuarios.map((u) => u.id)).toEqual([
+    expect((await listar(`q=${apellido}&tipo=sistema`)).usuarios.map((u) => u.id)).toEqual([
+      inactivo.id,
       activo.id,
     ]);
+    expect((await listar(`q=${apellido}&tipo=personal`)).usuarios.map((u) => u.id)).toEqual([
+      idPaciente,
+    ]);
+
+    expect(
+      (await listar(`q=${apellido}&tipo=sistema&estado=activo`)).usuarios.map((u) => u.id),
+    ).toEqual([activo.id]);
     expect((await listar(`q=${apellido}&rol=administrador`)).total).toBe(0);
     // Varias palabras: todas deben coincidir
     expect((await listar(`q=Lucía ${apellido} Uno`)).usuarios.map((u) => u.id)).toEqual([
       activo.id,
     ]);
 
-    const pagina = await listar(`q=${apellido}&tamano=1&pagina=2`);
+    const pagina = await listar(`q=${apellido}&tipo=sistema&tamano=1&pagina=2`);
     expect(pagina).toMatchObject({ pagina: 2, tamano: 1, total: 2 });
     expect(pagina.usuarios.map((u) => u.id)).toEqual([activo.id]);
 
     await conToken(http().get('/api/v1/usuarios?rol=paciente')).expect(400);
   });
 
-  it('el detalle de un paciente o de un id inexistente es 404', async () => {
+  it('el personal se ve y se edita, pero sin contraseña, permisos ni rol', async () => {
     const idPaciente = await pacienteNuevo(prisma);
-    await conToken(http().get(`/api/v1/usuarios/${idPaciente}`)).expect(404);
+    const persona = usuarioRespuestaSchema.parse(
+      (await conToken(http().get(`/api/v1/usuarios/${idPaciente}`)).expect(200)).body,
+    );
+    expect(persona).toMatchObject({ nombreUsuario: null, rol: null });
     await conToken(http().get('/api/v1/usuarios/999999999')).expect(404);
+
+    const datosPersonal = {
+      cedula: persona.cedula,
+      nombres: 'Mario Andrés',
+      apellidos: persona.apellidos,
+      sexo: persona.sexo,
+      fechaNacimiento: persona.fechaNacimiento,
+      correo: '',
+      idBase: String(idBase),
+      idCargo: String(idCargo),
+    };
+    const editarPersonal = (id: number, cuerpo: object) =>
+      conToken(http().patch(`/api/v1/usuarios/${id}/personal`)).send(cuerpo);
+
+    const editada = usuarioRespuestaSchema.parse(
+      (await editarPersonal(idPaciente, datosPersonal).expect(200)).body,
+    );
+    expect(editada).toMatchObject({ nombres: 'Mario Andrés', nombreUsuario: null });
+    expect((await auditorias(idPaciente)).at(-1)?.valorNuevo).toContain('Mario Andrés');
+
+    // Sin base ni cargo no se guarda; a un usuario del sistema no se le edita por aquí
+    await editarPersonal(idPaciente, { ...datosPersonal, idBase: '', idCargo: '' }).expect(400);
+    const usuario = await nuevoUsuario();
+    await editarPersonal(usuario.id, datosPersonal).expect(404);
+
+    // Se puede desactivar (ya no trabaja), pero no tiene contraseña ni permisos que tocar
+    await cambiarEstado(idPaciente, 'inactivo').expect(200);
+    await restablecer(idPaciente, CLAVE_NUEVO).expect(404);
+    await guardarPermisos(idPaciente, ['reportes']).expect(404);
   });
 
   it('edita y audita solo los campos cambiados; sin cambios no escribe nada', async () => {
@@ -255,7 +323,7 @@ describe('Usuarios (integración)', () => {
 
   it('cambiar el rol cierra sus sesiones', async () => {
     const usuario = await nuevoUsuario();
-    const tokenUsuario = await entrar(usuario.nombreUsuario);
+    const tokenUsuario = await entrar(usuario.nombreUsuario!);
 
     const editado = usuarioRespuestaSchema.parse(
       (
@@ -286,7 +354,7 @@ describe('Usuarios (integración)', () => {
 
   it('desactivar cierra sus sesiones e impide entrar; activar lo devuelve', async () => {
     const usuario = await nuevoUsuario();
-    const tokenUsuario = await entrar(usuario.nombreUsuario);
+    const tokenUsuario = await entrar(usuario.nombreUsuario!);
 
     const desactivado = usuarioRespuestaSchema.parse(
       (await cambiarEstado(usuario.id, 'inactivo').expect(200)).body,
@@ -296,10 +364,10 @@ describe('Usuarios (integración)', () => {
     expect(
       await prisma.sesion.count({ where: { idUsuario: usuario.id, motivoCierre: 'revocada' } }),
     ).toBe(1);
-    expect((await login(usuario.nombreUsuario, CLAVE_NUEVO)).status).not.toBe(200);
+    expect((await login(usuario.nombreUsuario!, CLAVE_NUEVO)).status).not.toBe(200);
 
     await cambiarEstado(usuario.id, 'activo').expect(200);
-    await entrar(usuario.nombreUsuario);
+    await entrar(usuario.nombreUsuario!);
     expect((await auditorias(usuario.id)).map((a) => a.accion)).toEqual([
       'crear',
       'desactivar',
@@ -313,7 +381,7 @@ describe('Usuarios (integración)', () => {
 
   it('restablecer la contraseña desbloquea la cuenta y la anterior deja de servir', async () => {
     const usuario = await nuevoUsuario();
-    const tokenUsuario = await entrar(usuario.nombreUsuario);
+    const tokenUsuario = await entrar(usuario.nombreUsuario!);
     await prisma.usuario.update({
       where: { idUsuario: usuario.id },
       data: { intentosFallidos: 5, bloqueadoHasta: new Date(Date.now() + 60 * 60_000) },
@@ -327,8 +395,8 @@ describe('Usuarios (integración)', () => {
     await restablecer(usuario.id, otraClave).expect(204);
 
     await perfil(tokenUsuario).expect(401); // sesiones cerradas
-    expect((await login(usuario.nombreUsuario, CLAVE_NUEVO)).status).not.toBe(200);
-    await entrar(usuario.nombreUsuario, otraClave);
+    expect((await login(usuario.nombreUsuario!, CLAVE_NUEVO)).status).not.toBe(200);
+    await entrar(usuario.nombreUsuario!, otraClave);
 
     const auditoria = (await auditorias(usuario.id)).at(-1);
     expect(auditoria).toMatchObject({
@@ -342,7 +410,7 @@ describe('Usuarios (integración)', () => {
 
   it('otorga y quita permisos extra, ignora los del rol y lo audita', async () => {
     const usuario = await nuevoUsuario();
-    const tokenUsuario = await entrar(usuario.nombreUsuario);
+    const tokenUsuario = await entrar(usuario.nombreUsuario!);
 
     const conPermisos = usuarioRespuestaSchema.parse(
       (await guardarPermisos(usuario.id, ['reportes', 'catalogos']).expect(200)).body,
