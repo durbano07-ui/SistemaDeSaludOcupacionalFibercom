@@ -1,127 +1,103 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
 
-import {
-  Inject,
-  Injectable,
-  Logger,
-  type OnApplicationShutdown,
-  ServiceUnavailableException,
-} from '@nestjs/common';
-import puppeteer, { type Browser } from 'puppeteer-core';
+import { Injectable } from '@nestjs/common';
+import pdfmake from 'pdfmake';
 
-import { ENTORNO, type Entorno } from '../../config/entorno.js';
+import type { Content, TDocumentDefinitions } from './tipos.js';
 
-/** Rutas habituales de Chrome/Chromium si no se indica PUPPETEER_EXECUTABLE_PATH. */
-const RUTAS_CHROME = [
-  '/usr/bin/google-chrome',
-  '/usr/bin/google-chrome-stable',
-  '/usr/bin/chromium',
-  '/usr/bin/chromium-browser',
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
-];
+// PDF en JavaScript puro con pdfmake: no necesita Chrome ni binarios nativos, así funciona en
+// cualquier hosting (cPanel compartido incluido). La letra es Roboto, la que trae pdfmake: se
+// instala con el paquete y cubre el español y los símbolos que se escriben en las metas (≤, ≥).
+
+const CARPETA_ROBOTO = join(
+  dirname(createRequire(import.meta.url).resolve('pdfmake')),
+  '..',
+  'fonts',
+  'Roboto',
+);
+const ROBOTO = {
+  normal: join(CARPETA_ROBOTO, 'Roboto-Regular.ttf'),
+  bold: join(CARPETA_ROBOTO, 'Roboto-Medium.ttf'),
+  italics: join(CARPETA_ROBOTO, 'Roboto-Italic.ttf'),
+  bolditalics: join(CARPETA_ROBOTO, 'Roboto-MediumItalic.ttf'),
+};
+pdfmake.setFonts({ Roboto: ROBOTO });
+// Sin descargas y, del disco, solo las fuentes: las imágenes van como data URI.
+pdfmake.setUrlAccessPolicy(() => false);
+pdfmake.setLocalAccessPolicy((ruta) => Object.values(ROBOTO).includes(ruta));
 
 const LOGO = `data:image/png;base64,${readFileSync(
   new URL('../../../assets/logo-fibercom.png', import.meta.url),
 ).toString('base64')}`;
 
+/** Milímetros a puntos PDF. */
+export const mm = (valor: number) => (valor * 72) / 25.4;
+
+/** Márgenes de la página: 12 mm arriba, 16 mm abajo (pie), 10 mm a los lados. */
+const MARGENES: [number, number, number, number] = [mm(10), mm(12), mm(10), mm(16)];
+
+/** Ancho útil de una página A4 con esos márgenes, en puntos. */
+export const ANCHO_UTIL = {
+  vertical: 595.28 - mm(20),
+  horizontal: 841.89 - mm(20),
+};
+
 export interface OpcionesPdf {
+  /** Título del documento (propiedades del PDF). */
+  titulo: string;
   /** A4 horizontal (registro mensual, informe trimestral) o vertical. */
   horizontal?: boolean;
   /** Texto a la izquierda del pie: fecha de generación y usuario. */
   pie: string;
+  /** Texto de marca de agua en diagonal (certificado). */
+  marcaAgua?: string;
+  /** Tamaño de letra base, en puntos. */
+  tamano?: number;
 }
 
-const escaparPie = (texto: string) => texto.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-
 /**
- * Genera PDF desde plantillas HTML con Chrome sin interfaz (Puppeteer). Reutilizable por
- * reportes, receta, certificado e historia clínica. Usa UNA instancia del navegador, que se
- * lanza en el primer uso y se cierra al apagar la API.
+ * Genera los PDF del sistema (reportes, receta y certificado) a partir de la definición de
+ * pdfmake que arma cada plantilla. Pie común: el texto indicado y "Página X de Y".
  */
 @Injectable()
-export class PdfService implements OnApplicationShutdown {
-  private readonly logger = new Logger(PdfService.name);
-  private navegador?: Promise<Browser>;
-
-  constructor(@Inject(ENTORNO) private readonly entorno: Entorno) {}
-
-  /** Logo de FIBERCOM como data URI, para las plantillas. */
+export class PdfService {
+  /** Logo de FIBERCOM como data URI (1084 × 357 px), para las plantillas. */
   static readonly logo = LOGO;
 
-  private rutaChrome(): string {
-    const ruta = this.entorno.PUPPETEER_EXECUTABLE_PATH ?? RUTAS_CHROME.find((r) => existsSync(r));
-    if (!ruta) {
-      throw new ServiceUnavailableException(
-        'El generador de PDF no está disponible: no se encontró Chrome/Chromium (PUPPETEER_EXECUTABLE_PATH).',
-      );
-    }
-    return ruta;
-  }
-
-  private obtenerNavegador(): Promise<Browser> {
-    this.navegador ??= puppeteer
-      .launch({
-        executablePath: this.rutaChrome(),
-        headless: true,
-        args: [
-          '--disable-dev-shm-usage',
-          '--font-render-hinting=none',
-          ...(this.entorno.PDF_SIN_SANDBOX ? ['--no-sandbox', '--disable-setuid-sandbox'] : []),
+  async generar(contenido: Content, opciones: OpcionesPdf): Promise<Buffer> {
+    const definicion: TDocumentDefinitions = {
+      pageSize: 'A4',
+      pageOrientation: opciones.horizontal ? 'landscape' : 'portrait',
+      pageMargins: MARGENES,
+      info: { title: opciones.titulo, author: 'FIBERCOM ECUADOR', creator: 'SMO' },
+      defaultStyle: {
+        font: 'Roboto',
+        fontSize: opciones.tamano ?? 9.5,
+        lineHeight: 1.15,
+        color: '#1d1d1b',
+      },
+      ...(opciones.marcaAgua && {
+        watermark: { text: opciones.marcaAgua, color: '#1d1d1b', opacity: 0.04, bold: true },
+      }),
+      footer: (pagina: number, total: number) => ({
+        columns: [
+          { text: opciones.pie, width: '*' },
+          { text: `Página ${pagina} de ${total}`, width: 'auto' },
         ],
-      })
-      .then((navegador) => {
-        // Si Chrome se cae, el próximo PDF lanza uno nuevo
-        navegador.once('disconnected', () => {
-          this.navegador = undefined;
-        });
-        return navegador;
-      })
-      .catch((error: unknown) => {
-        this.navegador = undefined;
-        throw error;
-      });
-    return this.navegador;
+        margin: [mm(10), mm(6), mm(10), 0],
+        fontSize: 6,
+        color: '#525252',
+      }),
+      content: contenido,
+    };
+    return pdfmake.createPdf(definicion).getBuffer();
   }
 
-  /** Renderiza el HTML en A4 con "Página X de Y" y el pie indicado. */
-  async generar(html: string, opciones: OpcionesPdf): Promise<Buffer> {
-    const pagina = await (await this.obtenerNavegador()).newPage();
-    try {
-      await pagina.setContent(html, { waitUntil: 'load' });
-      const pdf = await pagina.pdf({
-        format: 'A4',
-        landscape: opciones.horizontal ?? false,
-        printBackground: true,
-        displayHeaderFooter: true,
-        headerTemplate: '<span></span>',
-        footerTemplate: `<div style="width:100%;padding:0 10mm;font:8px Arial,sans-serif;color:#525252;display:flex;justify-content:space-between">
-          <span>${escaparPie(opciones.pie)}</span>
-          <span>Página <span class="pageNumber"></span> de <span class="totalPages"></span></span>
-        </div>`,
-        margin: { top: '12mm', bottom: '16mm', left: '10mm', right: '10mm' },
-      });
-      return Buffer.from(pdf);
-    } finally {
-      await pagina.close();
-    }
-  }
-
-  /** Verificación para el panel del administrador: abre y cierra una página en blanco. */
+  /** Verificación para el panel del administrador: genera un PDF mínimo. */
   async verificar(): Promise<void> {
-    const pagina = await (await this.obtenerNavegador()).newPage();
-    await pagina.goto('about:blank');
-    await pagina.close();
-  }
-
-  async onApplicationShutdown(): Promise<void> {
-    const navegador = this.navegador;
-    this.navegador = undefined;
-    if (!navegador) return;
-    try {
-      await (await navegador).close();
-    } catch (error) {
-      this.logger.warn(`No se pudo cerrar Chrome: ${(error as Error).message}`);
-    }
+    const pdf = await this.generar('Verificación', { titulo: 'Verificación', pie: '' });
+    if (pdf.subarray(0, 5).toString() !== '%PDF-') throw new Error('El PDF generado no es válido');
   }
 }

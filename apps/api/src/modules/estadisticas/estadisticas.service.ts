@@ -119,7 +119,7 @@ export class EstadisticasService {
       }),
       verificar('Generador de PDF', async () => {
         await this.pdf.verificar();
-        return 'Abre una página en blanco';
+        return 'Genera un PDF de prueba';
       }),
       verificar('Autenticación', async () => {
         const token = await this.jwt.signAsync({ sub: '0', sid: '0', rol: 'apoyo' });

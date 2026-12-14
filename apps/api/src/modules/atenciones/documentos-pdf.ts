@@ -13,132 +13,35 @@ import {
   type TipoDocumento,
 } from '@smo/shared';
 
-import { h } from '../../common/pdf/html.js';
-import { PdfService } from '../../common/pdf/pdf.service.js';
+import {
+  bloqueRojo,
+  cabecera as cabeceraDocumento,
+  COLOR,
+  conLineaSuperior,
+  dato,
+  firma,
+  lineaCentrada,
+  logo,
+  recuadro,
+  rejilla,
+} from '../../common/pdf/bloques.js';
+import { ANCHO_UTIL, type OpcionesPdf } from '../../common/pdf/pdf.service.js';
+import type { Content, ContentText } from '../../common/pdf/tipos.js';
 import { fechaCorta, fechaHora } from '../reportes/exportacion/comun.js';
 
-// Receta y certificado en HTML para el PDF que se envía al paciente. Copian el formato de
-// apps/web/src/medico/DocumentosClinicos.tsx (mismas clases) y los estilos de impresión de
+// Receta y certificado en PDF (pdfmake) para enviarlos al paciente. Siguen el formato de
+// apps/web/src/medico/DocumentosClinicos.tsx y los estilos de impresión de
 // apps/web/src/estilos/_documentos.scss: si se cambia uno, hay que cambiar el otro.
 
-const NEGRO = '#1d1d1b';
-const ROJO = '#c14130';
-const ERROR = '#da1e28';
-const BORDE = '#e0e0e0';
-const GRIS = '#525252';
+const ANCHO = ANCHO_UTIL.vertical;
+/** Tamaños en puntos (equivalentes a los rem de la web con letra base de 12 px). */
+const T = { base: 9.5, pequeno: 9, mini: 8.25, medio: 9.75, grande: 10.5 };
 
-const ESTILOS = `
-  * { box-sizing: border-box; }
-  body { margin: 0; font-family: Arial, Helvetica, sans-serif; color: ${NEGRO};
-         -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  h2, h3, h4, p, ul, dl, dd { margin: 0; padding: 0; font-size: inherit; line-height: inherit; }
-  ul { list-style: none; }
-  strong { font-weight: 700; }
-  .logo { display: block; height: 2.75rem; }
-
-  .documento { position: relative; display: flex; flex-direction: column; gap: 0.5rem;
-               overflow: hidden; font-size: 9.5pt; line-height: 1.45; }
-
-  /* ------------------------------------------------------------ receta */
-  .smo-receta__cabecera { position: relative; display: flex; flex-direction: column;
-                          align-items: center; padding-bottom: 1rem;
-                          border-bottom: 2px solid ${NEGRO}; }
-  .smo-receta__cabecera .logo { align-self: flex-start; }
-  .smo-receta__fecha { position: absolute; top: 0.25rem; right: 0; padding: 0.25rem 0.75rem;
-                       background: #f4f4f4; border-radius: 1rem; color: ${GRIS};
-                       font-size: 0.75rem; }
-  .smo-receta__titulo { margin-top: 0.5rem; font-size: 18pt; font-weight: 700;
-                        letter-spacing: 0.2em; }
-  .smo-receta__subtitulo { padding-bottom: 0.375rem; border-bottom: 3px solid ${ROJO};
-                           color: ${GRIS}; font-size: 0.8125rem; letter-spacing: 0.08em; }
-  .smo-receta__paciente { padding: 0.375rem 1rem; border-left: 4px solid ${ROJO}; }
-  .smo-receta__paciente h3 { margin-bottom: 0.75rem; font-size: 0.8125rem; font-weight: 700;
-                             letter-spacing: 0.06em; }
-  .smo-receta__paciente dl { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
-                             gap: 0.5rem 1rem; }
-  .smo-receta__dato { display: flex; flex-direction: column; }
-  .smo-receta__dato dt { font-size: 0.75rem; font-weight: 700; }
-  .smo-receta__dato--ancho { grid-column: span 2; }
-  .smo-receta__diagnostico { display: inline-block; margin-right: 0.375rem; }
-  .smo-receta__codigo { display: inline-block; padding: 0 0.375rem; background: ${NEGRO};
-                        border-radius: 0.5rem; color: #fff; font-size: 0.75rem;
-                        font-weight: 700; }
-
-  .smo-receta__rp { display: grid; grid-template-columns: 5rem minmax(0, 1fr) 12rem;
-                    border: 1px solid ${BORDE}; break-inside: avoid; }
-  .smo-receta__rp-marca { display: flex; flex-direction: column; align-items: center;
-                          padding-top: 1rem; background: #f4f4f4; }
-  .smo-receta__rp-marca strong { font-size: 1.375rem; }
-  .smo-receta__rp-marca span { color: ${GRIS}; font-size: 0.6875rem; }
-  .smo-receta__rp-detalle { padding: 0.375rem 1rem; }
-  .smo-receta__rp-detalle > div { display: grid; grid-template-columns: 7.5rem 1fr;
-                                  padding: 0.125rem 0; border-bottom: 1px dashed ${BORDE}; }
-  .smo-receta__rp-detalle dt { font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.04em; }
-  .smo-receta__rp-detalle dd { font-size: 0.8125rem; }
-  .smo-receta__numero { color: ${GRIS}; font-size: 0.75rem; }
-  .smo-receta__medicamento { font-size: 0.9375rem; }
-  .smo-receta__rp-indicaciones { padding: 0.375rem 1rem; border-left: 1px solid ${BORDE};
-                                 font-size: 0.8125rem; }
-  .smo-receta__rp-indicaciones h4 { margin-bottom: 0.375rem; font-size: 0.6875rem;
-                                    font-weight: 700; letter-spacing: 0.04em; }
-
-  .smo-receta__advertencias { padding: 0.375rem 1rem; background: #fff1f1;
-                              border: 1px solid #f4b8b8; break-inside: avoid; }
-  .smo-receta__advertencias h3 { display: flex; align-items: center; gap: 0.375rem;
-                                 margin-bottom: 0.25rem; color: ${ERROR}; font-size: 0.875rem;
-                                 font-weight: 700; }
-  .smo-receta__advertencias svg { fill: ${ERROR}; }
-  .smo-receta__notas { display: grid; grid-template-columns: 1fr 1fr;
-                       border: 1px solid ${BORDE}; break-inside: avoid; }
-  .smo-receta__notas section { padding: 0.375rem 1rem; }
-  .smo-receta__notas h3 { margin-bottom: 0.375rem; font-size: 0.75rem; font-weight: 700;
-                          letter-spacing: 0.04em; }
-  .smo-receta__alarma { background: #fff8e6; }
-  .smo-receta__recomendaciones { background: #f4f4f4; border-left: 1px solid ${BORDE}; }
-  .smo-receta__pie { padding-top: 0.75rem; border-top: 1px solid ${BORDE}; color: ${GRIS};
-                     font-size: 0.6875rem; break-inside: avoid; }
-  .smo-receta__articulo { color: ${ROJO}; }
-  .smo-receta__conserve { color: #8d8d8d; }
-
-  /* ------------------------------------------------------- firma (ambos) */
-  .smo-doc-firma { display: grid; grid-template-columns: 1fr 1fr; align-items: end; gap: 2rem;
-                   margin-top: 1.25rem; break-inside: avoid; }
-  .smo-doc-firma__persona { display: flex; flex-direction: column; align-items: center;
-                            font-size: 0.75rem; }
-  .smo-doc-firma__linea { width: 80%; margin-bottom: 0.375rem; border-top: 1px solid ${NEGRO}; }
-  .smo-doc-firma__linea--larga { width: 18rem; max-width: 100%; }
-  .smo-doc-firma__digital { padding: 1rem; border: 1px dashed #a8a8a8; color: #8d8d8d;
-                            font-size: 0.6875rem; text-align: center; }
-
-  /* ------------------------------------------------------- certificado */
-  .smo-certificado > p, .smo-certificado > ul { position: relative; }
-  .smo-certificado__marca { position: absolute; top: 45%; left: 50%;
-                            color: rgb(29 29 27 / 4%); font-size: 5.5rem; font-weight: 700;
-                            letter-spacing: 0.1em; transform: translate(-50%, -50%) rotate(-45deg);
-                            white-space: nowrap; }
-  .smo-certificado__cabecera { display: flex; align-items: flex-start;
-                               justify-content: space-between; gap: 1rem; }
-  .smo-certificado__lugar { font-weight: 700; }
-  .smo-certificado__titulo { margin: 0.5rem 0; font-size: 15pt; font-weight: 700;
-                             letter-spacing: 0.08em; text-align: center; }
-  .smo-certificado__datos { display: flex; flex-direction: column; gap: 0.375rem;
-                            padding-left: 2rem; list-style: disc; }
-  .smo-certificado__diagnosticos { padding-left: 1.5rem; font-weight: 700; }
-  .smo-certificado__contingencia { font-weight: 700; }
-  .smo-certificado__firma { padding-top: 1rem; border-top: 1px solid ${BORDE}; }
-  .smo-certificado__medico { display: flex; flex-direction: column; align-items: center;
-                             gap: 0.125rem; margin-top: 0.75rem; break-inside: avoid; }
-  .smo-certificado__medico strong { font-size: 1rem; }
-  .smo-certificado__medico span { color: ${GRIS}; }
-  .smo-certificado__pie { padding-top: 0.75rem; border-top: 1px solid ${BORDE}; color: ${GRIS};
-                          font-size: 0.6875rem; text-align: center; break-inside: avoid; }
-`;
-
-/** Ícono ErrorFilled de Carbon (16 px), como en la web. */
-const ICONO_ADVERTENCIA =
-  '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8,1C4.1,1,1,4.1,1,8s3.1,7,7,7s7-3.1,7-7S11.9,1,8,1z M10.7,11.5L4.5,5.3l0.8-0.8l6.2,6.2L10.7,11.5z"/></svg>';
-
-const LOGO = `<img class="logo" src="${PdfService.logo}" alt="FIBERCOM">`;
+/** Definición de un documento: contenido y opciones de página. */
+export interface DocumentoPdf {
+  contenido: Content;
+  opciones: Omit<OpcionesPdf, 'pie'>;
+}
 
 const diagnosticos = (d: AtencionDetalle) => [d.diagnostico, ...d.diagnosticosAdicionales];
 const nombreMedico = (d: AtencionDetalle) => `${d.medico.nombres} ${d.medico.apellidos}`;
@@ -147,167 +50,366 @@ const nombreMedico = (d: AtencionDetalle) => `${d.medico.nombres} ${d.medico.ape
 const dia = (fecha: string) => fecha.split('-').reverse().join('/');
 
 /** "26/11/2026 (veintiséis de noviembre de dos mil veintiséis)" */
-const fechaConLetras = (fecha: string) =>
-  `<strong>${dia(fecha)}</strong> (${h(fechaEnLetras(fecha))})`;
-
-const firmaNoDigital =
-  '<div class="smo-doc-firma__digital">Documento no firmado digitalmente</div>';
-
-function pagina(titulo: string, cuerpo: string): string {
-  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${h(titulo)}</title>
-<style>${ESTILOS}</style></head><body>${cuerpo}</body></html>`;
-}
+const fechaConLetras = (fecha: string): ContentText[] => [
+  { text: dia(fecha), bold: true },
+  { text: ` (${fechaEnLetras(fecha)})` },
+];
 
 // =================================================================== RECETA
 
-/** Receta de la atención en HTML; la atención debe tener receta. */
-export function htmlReceta(detalle: AtencionDetalle, ahora = new Date()): string {
+/** Una fila "ETIQUETA  valor" del detalle del medicamento. */
+const filaRp = (etiqueta: string, valor: Content): Content[] => [
+  { text: etiqueta, bold: true, fontSize: T.mini, characterSpacing: 0.3 },
+  { stack: [valor], fontSize: T.medio },
+];
+
+function bloqueMedicamento(
+  m: NonNullable<AtencionDetalle['receta']>['medicamentos'][number],
+  numero: number,
+): Content {
+  const nombre = m.nombre.toUpperCase();
+  const indicaciones = m.indicaciones ?? `Tomar ${m.dosis} ${m.frecuencia} durante ${m.duracion}`;
+  const filas: Content[][] = [
+    filaRp('MEDICAMENTO', {
+      text: [
+        { text: `#${numero} `, color: COLOR.gris, fontSize: T.pequeno },
+        { text: nombre, bold: true, fontSize: 11.25 },
+      ],
+    }),
+    ...(m.presentacion ? [filaRp('PRESENTACIÓN', m.presentacion.toUpperCase())] : []),
+    ...(m.concentracion ? [filaRp('CONCENTRACIÓN', m.concentracion.toUpperCase())] : []),
+    filaRp('CANTIDAD', String(m.cantidad)),
+    filaRp('DOSIS', m.dosis.toUpperCase()),
+    filaRp('FRECUENCIA', m.frecuencia.toUpperCase()),
+    filaRp('DURACIÓN', m.duracion.toUpperCase()),
+  ];
+  return {
+    table: {
+      widths: [60, '*', 144],
+      body: [
+        [
+          {
+            stack: [
+              { text: 'Rp.', bold: true, fontSize: 16.5 },
+              { text: 'receta', color: COLOR.gris, fontSize: T.mini },
+            ],
+            alignment: 'center',
+            fillColor: COLOR.fondo,
+            margin: [0, 8, 0, 0],
+          },
+          {
+            table: { widths: [90, '*'], body: filas },
+            layout: {
+              hLineWidth: (i, nodo) => (i > 0 && i < nodo.table.body.length ? 0.75 : 0),
+              vLineWidth: () => 0,
+              hLineColor: () => COLOR.borde,
+              hLineStyle: () => ({ dash: { length: 2, space: 2 } }),
+              paddingLeft: () => 0,
+              paddingTop: () => 1.5,
+              paddingBottom: () => 1.5,
+            },
+            margin: [6, 2, 6, 2],
+          },
+          {
+            stack: [
+              {
+                text: 'INDICACIONES',
+                bold: true,
+                fontSize: T.mini,
+                characterSpacing: 0.3,
+                margin: [0, 0, 0, 4],
+              },
+              { text: `${nombre}:`, bold: true, fontSize: T.medio },
+              { text: indicaciones.toUpperCase(), fontSize: T.medio },
+            ],
+            margin: [6, 4, 6, 4],
+          },
+        ],
+      ],
+    },
+    layout: {
+      hLineWidth: () => 0.75,
+      vLineWidth: () => 0.75,
+      hLineColor: () => COLOR.borde,
+      vLineColor: () => COLOR.borde,
+      paddingLeft: () => 0,
+      paddingRight: () => 0,
+      paddingTop: () => 0,
+      paddingBottom: () => 0,
+    },
+    unbreakable: true,
+    margin: [0, 0, 0, 6],
+  };
+}
+
+/** Receta de la atención; la atención debe tener receta. */
+export function pdfReceta(detalle: AtencionDetalle, ahora = new Date()): DocumentoPdf {
   const receta = detalle.receta!;
   const p = detalle.paciente;
   const edad = edadDetallada(p.fechaNacimiento, fechaLocal(detalle.fecha)).texto;
-  const dato = (etiqueta: string, valor: string, ancho = false) =>
-    `<div class="smo-receta__dato${ancho ? ' smo-receta__dato--ancho' : ''}"><dt>${etiqueta}:</dt><dd>${valor}</dd></div>`;
-  const filaRp = (etiqueta: string, valor: string) =>
-    `<div><dt>${etiqueta}</dt><dd>${valor}</dd></div>`;
+  const codigos: Content = {
+    text: diagnosticos(detalle).flatMap((d) => [
+      { text: ` ${d.codigo} `, background: COLOR.negro, color: '#fff', bold: true },
+      { text: '  ' },
+    ]),
+    fontSize: T.pequeno,
+  };
 
-  const medicamentos = receta.medicamentos
-    .map((m, i) => {
-      const nombre = h(m.nombre.toUpperCase());
-      const indicaciones =
-        m.indicaciones ?? `Tomar ${m.dosis} ${m.frecuencia} durante ${m.duracion}`;
-      return `<section class="smo-receta__rp">
-  <div class="smo-receta__rp-marca"><strong>Rp.</strong><span>receta</span></div>
-  <dl class="smo-receta__rp-detalle">
-    ${filaRp('MEDICAMENTO', `<span class="smo-receta__numero">#${i + 1}</span> <strong class="smo-receta__medicamento">${nombre}</strong>`)}
-    ${m.presentacion ? filaRp('PRESENTACIÓN', h(m.presentacion.toUpperCase())) : ''}
-    ${m.concentracion ? filaRp('CONCENTRACIÓN', h(m.concentracion.toUpperCase())) : ''}
-    ${filaRp('CANTIDAD', h(m.cantidad))}
-    ${filaRp('DOSIS', h(m.dosis.toUpperCase()))}
-    ${filaRp('FRECUENCIA', h(m.frecuencia.toUpperCase()))}
-    ${filaRp('DURACIÓN', h(m.duracion.toUpperCase()))}
-  </dl>
-  <div class="smo-receta__rp-indicaciones"><h4>INDICACIONES</h4><strong>${nombre}:</strong>
-    <p>${h(indicaciones.toUpperCase())}</p></div>
-</section>`;
-    })
-    .join('\n');
+  const nota = (titulo: string, texto: string | null, fondo: string): Content => ({
+    stack: [
+      {
+        text: titulo,
+        bold: true,
+        fontSize: T.pequeno,
+        characterSpacing: 0.3,
+        margin: [0, 0, 0, 4],
+      },
+      { text: texto ?? '—' },
+    ],
+    fillColor: fondo,
+    margin: [10, 5, 10, 5],
+  });
 
-  const cuerpo = `<article class="documento smo-receta">
-<header class="smo-receta__cabecera">${LOGO}
-  <span class="smo-receta__fecha">${fechaCorta(detalle.fecha)}</span>
-  <h2 class="smo-receta__titulo">RECETA MÉDICA</h2>
-  <p class="smo-receta__subtitulo">Prescripción médica · ${h(detalle.codigo)}</p>
-</header>
-<section class="smo-receta__paciente"><h3>DATOS DEL PACIENTE</h3><dl>
-  ${dato('Nombre', h(`${p.apellidos} ${p.nombres}`), true)}
-  ${dato('Cédula', h(p.cedula))}
-  ${dato('Edad', h(edad))}
-  ${dato('Sexo', p.sexo === 'mujer' ? 'Femenino' : 'Masculino')}
-  ${dato(
-    'Diagnóstico',
-    diagnosticos(detalle)
-      .map(
-        (d) =>
-          `<span class="smo-receta__diagnostico"><span class="smo-receta__codigo">${h(d.codigo)}</span></span>`,
-      )
-      .join(''),
-    true,
-  )}
-  ${dato('Alergias', h(p.alergias ?? 'Ninguna registrada'))}
-  ${dato('Médico', h(nombreMedico(detalle)), true)}
-</dl></section>
-${medicamentos}
-${
-  receta.advertencias
-    ? `<section class="smo-receta__advertencias"><h3>${ICONO_ADVERTENCIA} Advertencias</h3><p>${h(receta.advertencias)}</p></section>`
-    : ''
-}
-<div class="smo-receta__notas">
-  <section class="smo-receta__alarma"><h3>SIGNOS DE ALARMA</h3><p>${h(receta.signosAlarma ?? '—')}</p></section>
-  <section class="smo-receta__recomendaciones"><h3>RECOMENDACIONES NO FARMACOLÓGICAS</h3><p>${h(receta.recomendaciones ?? '—')}</p></section>
-</div>
-${
-  detalle.proximaCita
-    ? `<p class="smo-receta__cita"><strong>Próxima cita:</strong> ${dia(detalle.proximaCita)}</p>`
-    : ''
-}
-<div class="smo-doc-firma"><div class="smo-doc-firma__persona"><div class="smo-doc-firma__linea"></div>
-  <span>Dr(a). ${h(nombreMedico(detalle))}</span>
-  <span>${ESPECIALIDAD}${detalle.medico.codigoMedico ? ` · Cód. ${h(detalle.medico.codigoMedico)}` : ''}</span>
-</div>${firmaNoDigital}</div>
-<footer class="smo-receta__pie">
-  <p><strong class="smo-receta__articulo">ART.19.-</strong> La vigencia máxima de las recetas
-    médicas que contengan medicamentos antimicrobianos es de tres (03) días contados desde su
-    prescripción.</p>
-  <p><strong>${h(datosEmpresa(p.base))}</strong> | Documento generado electrónicamente - Válido
-    como prescripción médica</p>
-  <p class="smo-receta__conserve">Conserve esta receta para futuras consultas | ${fechaHora(ahora)}</p>
-</footer>
-</article>`;
-  return pagina(`${NOMBRES_DOCUMENTO.receta} ${detalle.codigo}`, cuerpo);
+  const contenido: Content[] = [
+    cabeceraDocumento({
+      ancho: ANCHO,
+      altoLogo: 33,
+      fecha: fechaCorta(detalle.fecha),
+      titulo: 'RECETA MÉDICA',
+      tamanoTitulo: 18,
+      subtitulo: `Prescripción médica · ${detalle.codigo}`,
+      tamanoSubtitulo: T.medio,
+    }),
+    bloqueRojo(
+      'DATOS DEL PACIENTE',
+      rejilla([
+        { contenido: dato('Nombre', `${p.apellidos} ${p.nombres}`, T.pequeno), ancho: true },
+        { contenido: dato('Cédula', p.cedula, T.pequeno) },
+        { contenido: dato('Edad', edad, T.pequeno) },
+        { contenido: dato('Sexo', p.sexo === 'mujer' ? 'Femenino' : 'Masculino', T.pequeno) },
+        { contenido: dato('Diagnóstico', codigos, T.pequeno), ancho: true },
+        { contenido: dato('Alergias', p.alergias ?? 'Ninguna registrada', T.pequeno) },
+        { contenido: dato('Médico', nombreMedico(detalle), T.pequeno), ancho: true },
+      ]),
+      T.medio,
+    ),
+    ...receta.medicamentos.map((m, i) => bloqueMedicamento(m, i + 1)),
+    ...(receta.advertencias
+      ? [
+          {
+            ...recuadro(
+              {
+                stack: [
+                  {
+                    text: 'Advertencias',
+                    bold: true,
+                    color: COLOR.error,
+                    fontSize: T.grande,
+                    margin: [0, 0, 0, 3],
+                  },
+                  { text: receta.advertencias },
+                ],
+              },
+              { fondo: '#fff1f1', borde: '#f4b8b8' },
+            ),
+            unbreakable: true,
+            margin: [0, 0, 0, 6],
+          } satisfies Content,
+        ]
+      : []),
+    {
+      table: {
+        widths: ['*', '*'],
+        body: [
+          [
+            nota('SIGNOS DE ALARMA', receta.signosAlarma, '#fff8e6'),
+            nota('RECOMENDACIONES NO FARMACOLÓGICAS', receta.recomendaciones, COLOR.fondo),
+          ],
+        ],
+      },
+      layout: {
+        hLineWidth: () => 0.75,
+        vLineWidth: () => 0.75,
+        hLineColor: () => COLOR.borde,
+        vLineColor: () => COLOR.borde,
+        paddingLeft: () => 0,
+        paddingRight: () => 0,
+        paddingTop: () => 0,
+        paddingBottom: () => 0,
+      },
+      unbreakable: true,
+      margin: [0, 0, 0, 6],
+    },
+    ...(detalle.proximaCita
+      ? [{ text: [{ text: 'Próxima cita:', bold: true }, ` ${dia(detalle.proximaCita)}`] }]
+      : []),
+    firma({
+      ancho: ANCHO,
+      tamano: T.pequeno,
+      lineas: [
+        `Dr(a). ${nombreMedico(detalle)}`,
+        `${ESPECIALIDAD}${detalle.medico.codigoMedico ? ` · Cód. ${detalle.medico.codigoMedico}` : ''}`,
+      ],
+    }),
+    conLineaSuperior(ANCHO, {
+      stack: [
+        {
+          text: [
+            { text: 'ART.19.-', bold: true, color: COLOR.rojo },
+            ' La vigencia máxima de las recetas médicas que contengan medicamentos ' +
+              'antimicrobianos es de tres (03) días contados desde su prescripción.',
+          ],
+        },
+        {
+          text: [
+            { text: datosEmpresa(p.base), bold: true },
+            ' | Documento generado electrónicamente - Válido como prescripción médica',
+          ],
+        },
+        {
+          text: `Conserve esta receta para futuras consultas | ${fechaHora(ahora)}`,
+          color: COLOR.grisClaro,
+        },
+      ],
+      fontSize: T.mini,
+      color: COLOR.gris,
+    }),
+  ];
+
+  return {
+    contenido,
+    opciones: { titulo: `${NOMBRES_DOCUMENTO.receta} ${detalle.codigo}`, tamano: T.base },
+  };
 }
 
 // ============================================================== CERTIFICADO
 
-/** Certificado de reposo de la atención en HTML; la atención debe tener certificado. */
-export function htmlCertificado(detalle: AtencionDetalle, ahora = new Date()): string {
+/** Certificado de reposo de la atención; la atención debe tener certificado. */
+export function pdfCertificado(detalle: AtencionDetalle, ahora = new Date()): DocumentoPdf {
   const c = detalle.certificado!;
   const p = detalle.paciente;
   const [anio, mes, numero] = fechaLocal(detalle.fecha).split('-').map(Number);
   const fechaLarga = `${numero} de ${MESES_EN_LETRAS[mes! - 1]} del ${anio}`;
   const dias = c.dias === 1 ? '1 (un) día' : `${c.dias} (${numeroEnLetras(c.dias)}) días`;
   const lista = diagnosticos(detalle);
-  const item = (etiqueta: string, valor: string) =>
-    `<li><strong>${etiqueta}:</strong> ${valor}</li>`;
+  const item = (etiqueta: string, valor: string): Content => ({
+    text: [{ text: `${etiqueta}:`, bold: true }, ` ${valor}`],
+    margin: [0, 0, 0, 4],
+  });
+  const parrafo = (texto: Content): Content => ({ stack: [texto], margin: [0, 0, 0, 6] });
 
-  const cuerpo = `<article class="documento smo-certificado">
-<span class="smo-certificado__marca" aria-hidden="true">CERTIFICADO</span>
-<header class="smo-certificado__cabecera">${LOGO}
-  <span class="smo-certificado__lugar">${h(p.base)}, ${fechaLarga}</span></header>
-<h2 class="smo-certificado__titulo">CERTIFICADO MÉDICO</h2>
-<p><strong>Certifica que el paciente:</strong></p>
-<ul class="smo-certificado__datos">
-  ${item('Apellidos y nombres completos del afiliado/paciente', h(`${p.apellidos} ${p.nombres}`))}
-  ${item('Dirección domiciliaria', 'No registrada')}
-  ${item('Número telefónico de contacto', 'No registrado')}
-  ${item('Institución/empresa donde trabaja', `${EMPRESA.nombre} (base ${h(p.base)})`)}
-  ${item('Puesto de trabajo del paciente', h(p.cargo))}
-  ${item('Número de cédula de identidad del paciente', h(p.cedula))}
-  ${item(
-    'Número de historia clínica del paciente',
-    p.numeroHistoria ? `#${h(p.numeroHistoria)}` : 'Sin historia clínica',
-  )}
-</ul>
-<p>Ha sido atendido en el consultorio médico <strong>${EMPRESA.area.toUpperCase()}</strong> de
-  ${EMPRESA.nombre} el día ${fechaConLetras(fechaLocal(detalle.fecha))}, por
-  ${lista.length > 1 ? 'los siguientes diagnósticos' : 'el siguiente diagnóstico'}:</p>
-<ul class="smo-certificado__diagnosticos">
-  ${lista.map((d) => `<li>- ${h(d.descripcion.toUpperCase())} ${h(d.codigo)}</li>`).join('')}
-</ul>
-<p>Por lo que requiere <strong>REPOSO MÉDICO de ${dias}</strong>, desde el
-  ${fechaConLetras(c.fechaInicio)} hasta el ${fechaConLetras(c.fechaFin)}, inclusive.</p>
-${c.observacion ? `<p>${h(c.observacion)}</p>` : ''}
-<p class="smo-certificado__contingencia">TIPO DE CONTINGENCIA: ${CONTINGENCIA[detalle.tipoEvento]}</p>
-<p>Es todo en cuanto puedo decir en honor a la verdad.</p>
-<p>La persona interesada puede hacer uso de la presente certificación en lo que bien le convenga,
-  bajo su responsabilidad.</p>
-<div class="smo-doc-firma smo-certificado__firma"><div class="smo-doc-firma__persona">
-  <div class="smo-doc-firma__linea"></div>
-  <span>Dr(a). ${h(nombreMedico(detalle))}</span><span>${ESPECIALIDAD}</span>
-</div>${firmaNoDigital}</div>
-<div class="smo-certificado__medico">
-  <div class="smo-doc-firma__linea smo-doc-firma__linea--larga"></div>
-  <strong>${h(nombreMedico(detalle).toUpperCase())}</strong>
-  <span>${ESPECIALIDAD}</span>
-  <span>CI: ${h(detalle.medico.cedula)}</span>
-  ${detalle.medico.codigoMedico ? `<span>Código: ${h(detalle.medico.codigoMedico)}</span>` : ''}
-</div>
-<footer class="smo-certificado__pie">
-  <p>${h(datosEmpresa(p.base))} | <strong>Documento generado electrónicamente</strong></p>
-  <p>Certificado N°: ${h(c.codigo)} | ${fechaHora(ahora)}</p>
-</footer>
-</article>`;
-  return pagina(`${NOMBRES_DOCUMENTO.certificado} ${c.codigo}`, cuerpo);
+  const contenido: Content[] = [
+    {
+      columns: [
+        logo(33),
+        { width: '*', text: '' },
+        { width: 'auto', text: `${p.base}, ${fechaLarga}`, bold: true },
+      ],
+    },
+    {
+      text: 'CERTIFICADO MÉDICO',
+      alignment: 'center',
+      bold: true,
+      fontSize: 15,
+      characterSpacing: 1.2,
+      margin: [0, 8, 0, 8],
+    },
+    parrafo({ text: 'Certifica que el paciente:', bold: true }),
+    {
+      ul: [
+        item('Apellidos y nombres completos del afiliado/paciente', `${p.apellidos} ${p.nombres}`),
+        item('Dirección domiciliaria', 'No registrada'),
+        item('Número telefónico de contacto', 'No registrado'),
+        item('Institución/empresa donde trabaja', `${EMPRESA.nombre} (base ${p.base})`),
+        item('Puesto de trabajo del paciente', p.cargo),
+        item('Número de cédula de identidad del paciente', p.cedula),
+        item(
+          'Número de historia clínica del paciente',
+          p.numeroHistoria ? `#${p.numeroHistoria}` : 'Sin historia clínica',
+        ),
+      ],
+      margin: [18, 0, 0, 6],
+    },
+    parrafo({
+      text: [
+        'Ha sido atendido en el consultorio médico ',
+        { text: EMPRESA.area.toUpperCase(), bold: true },
+        ` de ${EMPRESA.nombre} el día `,
+        ...fechaConLetras(fechaLocal(detalle.fecha)),
+        `, por ${lista.length > 1 ? 'los siguientes diagnósticos' : 'el siguiente diagnóstico'}:`,
+      ],
+    }),
+    {
+      stack: lista.map((d) => ({ text: `- ${d.descripcion.toUpperCase()} ${d.codigo}` })),
+      bold: true,
+      margin: [18, 0, 0, 6],
+    },
+    parrafo({
+      text: [
+        'Por lo que requiere ',
+        { text: `REPOSO MÉDICO de ${dias}`, bold: true },
+        ', desde el ',
+        ...fechaConLetras(c.fechaInicio),
+        ' hasta el ',
+        ...fechaConLetras(c.fechaFin),
+        ', inclusive.',
+      ],
+    }),
+    ...(c.observacion ? [parrafo(c.observacion)] : []),
+    parrafo({ text: `TIPO DE CONTINGENCIA: ${CONTINGENCIA[detalle.tipoEvento]}`, bold: true }),
+    parrafo('Es todo en cuanto puedo decir en honor a la verdad.'),
+    parrafo(
+      'La persona interesada puede hacer uso de la presente certificación en lo que bien le ' +
+        'convenga, bajo su responsabilidad.',
+    ),
+    conLineaSuperior(
+      ANCHO,
+      firma({
+        ancho: ANCHO,
+        tamano: T.pequeno,
+        lineas: [`Dr(a). ${nombreMedico(detalle)}`, ESPECIALIDAD],
+        margenSuperior: 4,
+      }),
+      15,
+    ),
+    {
+      stack: [
+        { stack: [lineaCentrada(216)], margin: [0, 0, 0, 4] },
+        { text: nombreMedico(detalle).toUpperCase(), bold: true, fontSize: 12 },
+        { text: ESPECIALIDAD, color: COLOR.gris },
+        { text: `CI: ${detalle.medico.cedula}`, color: COLOR.gris },
+        ...(detalle.medico.codigoMedico
+          ? [{ text: `Código: ${detalle.medico.codigoMedico}`, color: COLOR.gris }]
+          : []),
+      ],
+      alignment: 'center',
+      margin: [0, 30, 0, 0],
+      unbreakable: true,
+    },
+    conLineaSuperior(ANCHO, {
+      stack: [
+        {
+          text: [
+            `${datosEmpresa(p.base)} | `,
+            { text: 'Documento generado electrónicamente', bold: true },
+          ],
+        },
+        { text: `Certificado N°: ${c.codigo} | ${fechaHora(ahora)}` },
+      ],
+      alignment: 'center',
+      fontSize: T.mini,
+      color: COLOR.gris,
+    }),
+  ];
+
+  return {
+    contenido,
+    opciones: {
+      titulo: `${NOMBRES_DOCUMENTO.certificado} ${c.codigo}`,
+      tamano: T.base,
+      marcaAgua: 'CERTIFICADO',
+    },
+  };
 }
 
 // ================================================================= común
@@ -317,13 +419,13 @@ export function codigoDocumento(detalle: AtencionDetalle, tipo: TipoDocumento): 
   return tipo === 'receta' ? detalle.codigo : detalle.certificado!.codigo;
 }
 
-/** HTML del documento pedido. */
-export function htmlDocumento(
+/** Definición del documento pedido. */
+export function pdfDocumento(
   detalle: AtencionDetalle,
   tipo: TipoDocumento,
   ahora = new Date(),
-): string {
-  return tipo === 'receta' ? htmlReceta(detalle, ahora) : htmlCertificado(detalle, ahora);
+): DocumentoPdf {
+  return tipo === 'receta' ? pdfReceta(detalle, ahora) : pdfCertificado(detalle, ahora);
 }
 
 /** Nombre del PDF adjunto: "receta-ATE-2026-0001.pdf", "certificado-CER-2026-0001.pdf". */

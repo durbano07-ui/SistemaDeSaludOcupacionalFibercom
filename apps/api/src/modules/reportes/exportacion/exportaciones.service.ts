@@ -9,6 +9,7 @@ import {
 } from '@smo/shared';
 
 import { PdfService } from '../../../common/pdf/pdf.service.js';
+import type { Content } from '../../../common/pdf/tipos.js';
 import { ZodValidationPipe } from '../../../common/pipes/zod-validation.pipe.js';
 import { PrismaService } from '../../../prisma/prisma.service.js';
 import { AuditoriaService } from '../../auditoria/auditoria.service.js';
@@ -22,11 +23,12 @@ import {
   excelRegistroMensual,
 } from './excel.js';
 import {
-  htmlConsolidadoAnual,
-  htmlGestion,
-  htmlInformeTrimestral,
-  htmlMorbilidad,
-  htmlRegistroMensual,
+  pdfConsolidadoAnual,
+  pdfGestion,
+  pdfInformeTrimestral,
+  pdfMorbilidad,
+  pdfRegistroMensual,
+  TAMANO_REPORTE,
 } from './pdf-plantillas.js';
 
 export type Formato = 'excel' | 'pdf';
@@ -53,7 +55,7 @@ const TITULOS: Record<TipoReporte, string> = {
 const valida = <T>(pipe: ZodValidationPipe<never>, consulta: unknown) =>
   pipe.transform(consulta) as T;
 
-/** Exportación a Excel (ExcelJS) y PDF (Puppeteer) de los 5 reportes, con auditoría. */
+/** Exportación a Excel (ExcelJS) y PDF (pdfmake) de los 5 reportes, con auditoría. */
 @Injectable()
 export class ExportacionesService {
   constructor(
@@ -135,7 +137,7 @@ export class ExportacionesService {
 
     const terminar = async (
       contenidoExcel: () => Promise<Buffer>,
-      html: () => string,
+      contenidoPdf: () => Content,
       nombre: string,
       horizontal: boolean,
       e: Encabezado,
@@ -143,7 +145,12 @@ export class ExportacionesService {
       contenido:
         formato === 'excel'
           ? await contenidoExcel()
-          : await this.pdf.generar(html(), { horizontal, pie: e.pie }),
+          : await this.pdf.generar(contenidoPdf(), {
+              titulo: e.titulo,
+              horizontal,
+              pie: e.pie,
+              tamano: TAMANO_REPORTE,
+            }),
       nombre: `${nombre}.${extension}`,
       tipoContenido: TIPO_CONTENIDO[formato],
     });
@@ -159,7 +166,7 @@ export class ExportacionesService {
         const sufijo = f.mes ? `${f.anio}-${String(f.mes).padStart(2, '0')}` : `${f.anio}`;
         return terminar(
           () => excelRegistroMensual(datos, e),
-          () => htmlRegistroMensual(datos, e),
+          () => pdfRegistroMensual(datos, e),
           `reporte-registro-mensual-${sufijo}`,
           true,
           e,
@@ -174,7 +181,7 @@ export class ExportacionesService {
         const datos = await this.reportes.consolidadoAnual(f);
         return terminar(
           () => excelConsolidadoAnual(datos, e),
-          () => htmlConsolidadoAnual(datos, e),
+          () => pdfConsolidadoAnual(datos, e),
           `reporte-consolidado-anual-${f.anio}`,
           false,
           e,
@@ -192,7 +199,7 @@ export class ExportacionesService {
         const datos = await this.reportes.informeTrimestral(f);
         return terminar(
           () => excelInformeTrimestral(datos, e),
-          () => htmlInformeTrimestral(datos, e),
+          () => pdfInformeTrimestral(datos, e),
           `informe-trimestral-sst-${f.anio}${f.trimestre ? `-T${f.trimestre}` : ''}`,
           true,
           e,
@@ -216,7 +223,7 @@ export class ExportacionesService {
             : `${f.anio}`;
         return terminar(
           () => excelMorbilidad(datos, e),
-          () => htmlMorbilidad(datos, e),
+          () => pdfMorbilidad(datos, e),
           `reporte-morbilidad-${sufijo}`,
           false,
           e,
@@ -231,7 +238,7 @@ export class ExportacionesService {
         const datos = await this.reportes.gestion(f);
         return terminar(
           () => excelGestion(datos, e),
-          () => htmlGestion(datos, e),
+          () => pdfGestion(datos, e),
           `estadisticas-gestion-${f.anio}`,
           false,
           e,

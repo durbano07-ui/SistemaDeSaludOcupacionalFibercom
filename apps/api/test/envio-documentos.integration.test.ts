@@ -16,9 +16,8 @@ import { catalogos, crearApp, pacienteNuevo, token, usuarioSistema } from './apo
 // Envío de la receta y el certificado al correo registrado del paciente (base smo_pruebas). El
 // servidor de correo se sustituye por un espía: así la prueba no depende de Mailpit ni de un SMTP
 // real, y puede simular que el servidor rechaza el correo o que no está configurado. El PDF sí se
-// genera con Chrome, como en producción.
+// genera (pdfmake), como en producción.
 
-// Generar el PDF arranca Chrome la primera vez: más tiempo que el límite por defecto (5 s)
 describe('Envío de documentos por correo (integración)', { timeout: 30_000 }, () => {
   let app: INestApplication;
   let prisma: PrismaService;

@@ -22,7 +22,7 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
 import { fechaCorta } from '../reportes/exportacion/comun.js';
 import { ConsultasAtencionesService } from './consultas-atenciones.service.js';
-import { codigoDocumento, htmlDocumento, nombreArchivoDocumento } from './documentos-pdf.js';
+import { codigoDocumento, nombreArchivoDocumento, pdfDocumento } from './documentos-pdf.js';
 import { emitirCertificado, registrarAtencion } from './registro-atencion.js';
 
 const MODULO = 'atenciones';
@@ -126,7 +126,9 @@ export class AtencionesService {
     const codigo = codigoDocumento(detalle, tipo);
     const paciente = `${detalle.paciente.nombres} ${detalle.paciente.apellidos}`;
     const fecha = fechaCorta(detalle.fecha);
-    const pdf = await this.pdf.generar(htmlDocumento(detalle, tipo), {
+    const documento = pdfDocumento(detalle, tipo);
+    const pdf = await this.pdf.generar(documento.contenido, {
+      ...documento.opciones,
       pie: `${nombre} ${codigo}`,
     });
 

@@ -172,11 +172,6 @@ TOTP_ENCRYPTION_KEY=
 # SMTP_USUARIO=
 # SMTP_CONTRASENA=
 # CORREO_REMITENTE="FIBERCOM Medicina Ocupacional <medicina@fibercom.ec>"
-
-# PDF: necesita Chrome/Chromium en el servidor (normalmente no hay en un hosting compartido;
-# sin él, los PDF de los reportes y el envío por correo responden 503)
-# PUPPETEER_EXECUTABLE_PATH=
-# PDF_SIN_SANDBOX=true
 `,
 );
 writeFileSync(

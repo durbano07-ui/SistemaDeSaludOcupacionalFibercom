@@ -1,11 +1,13 @@
 import type { AtencionDetalle } from '@smo/shared';
 import { describe, expect, it } from 'vitest';
 
+import { textoPlano } from '../../common/pdf/bloques.js';
+import { PdfService } from '../../common/pdf/pdf.service.js';
 import {
-  htmlCertificado,
-  htmlDocumento,
-  htmlReceta,
   nombreArchivoDocumento,
+  pdfCertificado,
+  pdfDocumento,
+  pdfReceta,
 } from './documentos-pdf.js';
 
 const detalle: AtencionDetalle = {
@@ -78,16 +80,12 @@ const detalle: AtencionDetalle = {
 
 const ahora = new Date('2026-12-09T15:30:00Z');
 
-/** El texto visible del HTML, sin etiquetas ni espacios repetidos. */
-const texto = (html: string) =>
-  html
-    .replace(/<style>[\s\S]*?<\/style>/, '')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/\s+/g, ' ');
+/** Todo el texto del documento, en orden y sin espacios repetidos. */
+const texto = (documento: { contenido: unknown }) => textoPlano(documento.contenido);
 
-describe('htmlReceta', () => {
+describe('pdfReceta', () => {
   it('lleva los datos del paciente, el medicamento y las indicaciones calculadas', () => {
-    const t = texto(htmlReceta(detalle, ahora));
+    const t = texto(pdfReceta(detalle, ahora));
     expect(t).toContain('RECETA MÉDICA');
     expect(t).toContain('Prescripción médica · ATE-2026-0001');
     expect(t).toContain('Chimbo Guamán Luis Alberto');
@@ -102,19 +100,29 @@ describe('htmlReceta', () => {
     expect(t).toContain('Conserve esta receta para futuras consultas | 09/12/2026 10:30');
   });
 
-  it('escapa el texto escrito por el médico', () => {
-    const html = htmlReceta(
-      { ...detalle, receta: { ...detalle.receta!, advertencias: '<script>alert(1)</script>' } },
-      ahora,
+  it('muestra las advertencias tal como las escribió el médico', () => {
+    const t = texto(
+      pdfReceta(
+        { ...detalle, receta: { ...detalle.receta!, advertencias: 'No conducir <24 h>' } },
+        ahora,
+      ),
     );
-    expect(html).not.toContain('<script>');
-    expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
+    expect(t).toContain('Advertencias No conducir <24 h>');
+  });
+
+  it('genera un PDF válido', async () => {
+    const documento = pdfReceta(detalle, ahora);
+    const pdf = await new PdfService().generar(documento.contenido, {
+      ...documento.opciones,
+      pie: 'Receta ATE-2026-0001',
+    });
+    expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
   });
 });
 
-describe('htmlCertificado', () => {
+describe('pdfCertificado', () => {
   it('escribe el reposo, las fechas en letras y la contingencia', () => {
-    const t = texto(htmlCertificado(detalle, ahora));
+    const t = texto(pdfCertificado(detalle, ahora));
     expect(t).toContain('Guaranda, 26 de noviembre del 2026');
     expect(t).toContain('REPOSO MÉDICO de 1 (un) día');
     expect(t).toContain('26/11/2026 (veintiséis de noviembre de dos mil veintiséis)');
@@ -125,7 +133,7 @@ describe('htmlCertificado', () => {
 
   it('varios días y varios diagnósticos', () => {
     const t = texto(
-      htmlCertificado(
+      pdfCertificado(
         {
           ...detalle,
           diagnosticosAdicionales: [{ codigo: 'R50.9', descripcion: 'Fiebre, no especificada' }],
@@ -140,10 +148,10 @@ describe('htmlCertificado', () => {
   });
 });
 
-describe('htmlDocumento y nombreArchivoDocumento', () => {
+describe('pdfDocumento y nombreArchivoDocumento', () => {
   it('elige la plantilla y el nombre del PDF según el tipo', () => {
-    expect(htmlDocumento(detalle, 'receta', ahora)).toContain('RECETA MÉDICA');
-    expect(htmlDocumento(detalle, 'certificado', ahora)).toContain('CERTIFICADO MÉDICO');
+    expect(texto(pdfDocumento(detalle, 'receta', ahora))).toContain('RECETA MÉDICA');
+    expect(texto(pdfDocumento(detalle, 'certificado', ahora))).toContain('CERTIFICADO MÉDICO');
     expect(nombreArchivoDocumento(detalle, 'receta')).toBe('receta-ATE-2026-0001.pdf');
     expect(nombreArchivoDocumento(detalle, 'certificado')).toBe('certificado-CER-2026-0001.pdf');
   });
