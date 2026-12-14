@@ -29,6 +29,5 @@ allowBuilds:
   '@parcel/watcher': false
   '@prisma/engines': true
   '@scarf/scarf': false
-  argon2: true
   esbuild: true
   prisma: true

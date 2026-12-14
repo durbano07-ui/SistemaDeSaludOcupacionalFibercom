@@ -37,6 +37,11 @@ export const entornoSchema = z.object({
     .base64('debe estar en base64')
     .refine((clave) => Buffer.from(clave, 'base64').length === 32, 'debe codificar 32 bytes'),
   LOG_LEVEL: z.enum(NIVELES_LOG),
+  /**
+   * Carpeta con la web ya compilada (apps/web/dist). Si se indica, la API también sirve la web en
+   * el mismo dominio (despliegue en cPanel con una sola aplicación Node.js).
+   */
+  WEB_DIR: z.string().min(1).optional(),
   /** Chrome/Chromium para los PDF; si no se indica, se busca en las rutas habituales. */
   PUPPETEER_EXECUTABLE_PATH: z.string().min(1).optional(),
   /** true en contenedores o CI donde el sandbox de Chrome no puede iniciarse. */

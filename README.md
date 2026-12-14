@@ -295,6 +295,41 @@ entrar directo a la base. Los catálogos se crean y editan; el resto es de solo 
 - No hay eliminar: la auditoría no tiene la acción `eliminar` (sería un cambio en la base).
 - Los códigos viven en memoria de la API: si se reinicia, basta con pedir otro.
 
+## Publicación en cPanel
+
+En el hosting el sistema corre como **una sola aplicación Node.js** ("Setup Node.js App") que
+sirve la API y la web en el mismo dominio, así que la web sigue llamando a `/api/v1` sin CORS.
+
+```bash
+pnpm empaquetar:cpanel   # → salida/smo-cpanel-AAAA-MM-DD.zip
+```
+
+El script compila todo desde cero y arma la carpeta `smo/`:
+
+- `app.cjs`: archivo de inicio. Lee el `.env` de esa carpeta y arranca la API.
+- `dist/`: la API compilada, con `@smo/shared` incluido en `dist/_shared`.
+- `public/`: la web compilada.
+- `package.json`: las dependencias de producción con su versión exacta.
+- `.env.ejemplo` y `LEEME.txt`: la plantilla de variables y los pasos en cPanel.
+
+Con la variable `WEB_DIR` (que `app.cjs` apunta a `public/`), la API sirve la web:
+
+- Los archivos de `assets/` llevan caché de un año, porque cambian de nombre en cada versión.
+- Cualquier otra ruta que no sea `/api/v1/...` devuelve `index.html`.
+- Las páginas tienen su propia CSP (`CSP_WEB` en `app.setup.ts`), que solo deja pasar el botón de
+  Google. La API conserva la suya.
+
+Restricciones del hosting:
+
+- **Node.js 20:** es la versión más alta del cPanel actual. La API funciona en 20.19 o superior.
+  Por eso `argon2` está fijado en 0.44, porque 0.45 se cae al cargar en Node 20.
+- **PDF:** necesitan Chrome en el servidor. En un hosting compartido normalmente no hay, así que
+  el envío por correo y el «Exportar PDF» de los reportes responden 503. La receta y el certificado
+  se siguen imprimiendo o guardando en PDF desde el navegador.
+- **Base de datos:** la estructura se actualiza importando en phpMyAdmin el SQL con los scripts
+  `bd/` que falten.
+- **Google:** el subdominio tiene que agregarse como origen autorizado del cliente OAuth.
+
 ## Estructura
 
 ```
