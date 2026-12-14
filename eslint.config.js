@@ -10,6 +10,8 @@ export default defineConfig(
   globalIgnores([
     '**/node_modules/',
     '**/dist/',
+    // Paquete para cPanel generado por pnpm empaquetar:cpanel
+    'salida/',
     '**/coverage/',
     'apps/api/src/generated/',
     'apps/api/prisma/migrations/',
