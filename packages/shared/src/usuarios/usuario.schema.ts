@@ -5,14 +5,16 @@ import {
   type CodigoRol,
   codigoRolSchema,
   CODIGOS_PERMISO,
+  CODIGOS_ROL,
 } from '../auth/auth.schema.js';
 import { fechaLocal, fechaSchema } from '../fechas/fechas.js';
 import { cedulaSchema } from '../validadores/cedula.js';
-import { idElegido } from '../validadores/formulario.js';
+import { idElegido, idElegidoOpcional } from '../validadores/formulario.js';
 
-// Usuarios del sistema (los que inician sesión): el administrador los crea, edita, activa o
-// desactiva, les restablece la contraseña y les otorga permisos extra. Los pacientes son
-// usuarios sin nombre de usuario y no se gestionan aquí.
+// Personas registradas. Los usuarios del sistema (con nombre de usuario) inician sesión: el
+// administrador los crea, edita, activa o desactiva, les restablece la contraseña y les otorga
+// permisos extra. El personal (sin nombre de usuario: los pacientes, cargados por SQL o el
+// seeder) no inicia sesión: solo se editan sus datos y su estado.
 
 // ------------------------------------------------------------ campos comunes
 
@@ -77,42 +79,86 @@ const usuarioCampos = z.object({
     z.email('El correo no es válido').max(150, 'Máximo 150 caracteres').nullable(),
   ),
   nombreUsuario: nombreUsuarioSchema,
-  rol: codigoRolSchema,
-  idBase: idElegido('Elige la base'),
-  idCargo: idElegido('Elige el cargo'),
+  rol: z.enum(CODIGOS_ROL, { error: 'Elige el rol' }),
+  /** Base y cargo: el médico no los elige (atiende a todas las bases). */
+  idBase: idElegidoOpcional('Elige la base'),
+  idCargo: idElegidoOpcional('Elige el cargo'),
   /** Código del médico (sale en la receta); solo para el rol médico ocupacional. */
   codigoMedico: z.preprocess(vacioANulo, z.string().max(20, 'Máximo 20 caracteres').nullable()),
 });
 
-/** El médico necesita su código; en los demás roles se descarta. */
-function conCodigoMedico<
-  E extends z.ZodType<{ rol: CodigoRol; codigoMedico: string | null }, object>,
+/** Rol que no elige base ni cargo: el médico atiende al personal de todas las bases. */
+export const ROL_SIN_BASE_NI_CARGO: CodigoRol = 'medico_ocupacional';
+
+/**
+ * El médico necesita su código y no lleva base ni cargo (quedan en null: la API pone los suyos);
+ * los demás roles necesitan base y cargo, y su código se descarta.
+ */
+function conReglasDelRol<
+  E extends z.ZodType<
+    {
+      rol: CodigoRol;
+      codigoMedico: string | null;
+      idBase?: number | undefined;
+      idCargo?: number | undefined;
+    },
+    object
+  >,
 >(esquema: E) {
+  // `when`: que se revisen aunque otro campo (el sexo, la cédula…) tenga error, así el formulario
+  // muestra todos los mensajes a la vez.
+  const siempre = { when: () => true };
+  const esMedico = (d: { rol: CodigoRol }) => d.rol === ROL_SIN_BASE_NI_CARGO;
   return esquema
-    .superRefine((datos, ctx) => {
-      if (datos.rol === 'medico_ocupacional' && !datos.codigoMedico) {
-        ctx.addIssue({
-          code: 'custom',
-          message: 'Ingresa el código del médico',
-          path: ['codigoMedico'],
-        });
-      }
+    .refine((d) => !esMedico(d) || Boolean(d.codigoMedico), {
+      ...siempre,
+      message: 'Ingresa el código del médico',
+      path: ['codigoMedico'],
     })
-    .transform((datos): z.output<E> => ({
-      ...datos,
-      codigoMedico: datos.rol === 'medico_ocupacional' ? datos.codigoMedico : null,
-    }));
+    .refine((d) => esMedico(d) || d.idBase !== undefined, {
+      ...siempre,
+      message: 'Elige la base',
+      path: ['idBase'],
+    })
+    .refine((d) => esMedico(d) || d.idCargo !== undefined, {
+      ...siempre,
+      message: 'Elige el cargo',
+      path: ['idCargo'],
+    })
+    .transform((datos) => {
+      const { idBase, idCargo, ...resto } = datos as z.output<E>;
+      const medico = esMedico(datos);
+      return {
+        ...(resto as Omit<z.output<E>, 'idBase' | 'idCargo'>),
+        codigoMedico: medico ? datos.codigoMedico : null,
+        idBase: medico ? null : (idBase as number),
+        idCargo: medico ? null : (idCargo as number),
+      };
+    });
 }
 
 /** Cuerpo de `POST /usuarios`. */
-export const usuarioNuevoSchema = conCodigoMedico(
+export const usuarioNuevoSchema = conReglasDelRol(
   usuarioCampos.extend({ contrasena: contrasenaNuevaSchema }),
 );
 export type UsuarioNuevo = z.output<typeof usuarioNuevoSchema>;
 
 /** Cuerpo de `PATCH /usuarios/:id` (la contraseña se cambia aparte). */
-export const usuarioEdicionSchema = conCodigoMedico(usuarioCampos);
+export const usuarioEdicionSchema = conReglasDelRol(usuarioCampos);
 export type UsuarioEdicion = z.output<typeof usuarioEdicionSchema>;
+
+/** Cuerpo de `PATCH /usuarios/:id/personal`: datos de alguien del personal (sin acceso). */
+export const personalEdicionSchema = usuarioCampos
+  .pick({
+    cedula: true,
+    nombres: true,
+    apellidos: true,
+    sexo: true,
+    fechaNacimiento: true,
+    correo: true,
+  })
+  .extend({ idBase: idElegido('Elige la base'), idCargo: idElegido('Elige el cargo') });
+export type PersonalEdicion = z.output<typeof personalEdicionSchema>;
 
 /** Cuerpo de `PATCH /usuarios/:id/estado`. */
 export const estadoUsuarioSchema = z.object({
@@ -137,6 +183,10 @@ export type PermisosExtra = z.output<typeof permisosExtraSchema>;
 
 export const TAMANO_PAGINA_USUARIOS = 20;
 
+/** Usuarios del sistema (inician sesión) o personal sin acceso. */
+export const TIPOS_USUARIO = ['sistema', 'personal'] as const;
+export type TipoUsuario = (typeof TIPOS_USUARIO)[number];
+
 /** Filtros de `GET /usuarios`. */
 export const consultaUsuariosSchema = z.object({
   q: z.preprocess(
@@ -144,6 +194,7 @@ export const consultaUsuariosSchema = z.object({
     z.string().max(100, 'Máximo 100 caracteres').optional(),
   ),
   rol: z.preprocess((v) => (v === '' ? undefined : v), codigoRolSchema.optional()),
+  tipo: z.preprocess((v) => (v === '' ? undefined : v), z.enum(TIPOS_USUARIO).optional()),
   estado: z.preprocess(
     (v) => (v === '' ? undefined : v),
     z.enum(['activo', 'inactivo']).optional(),
@@ -162,7 +213,7 @@ export type ConsultaUsuarios = z.output<typeof consultaUsuariosSchema>;
 
 const referenciaSchema = z.object({ id: z.number().int(), nombre: z.string() });
 
-/** Usuario del sistema como lo devuelve la API (nunca incluye la contraseña ni el TOTP). */
+/** Persona como la devuelve la API (nunca incluye la contraseña ni el TOTP). */
 export const usuarioRespuestaSchema = z.object({
   id: z.number().int(),
   cedula: z.string(),
@@ -171,7 +222,8 @@ export const usuarioRespuestaSchema = z.object({
   sexo: z.enum(['hombre', 'mujer']),
   fechaNacimiento: z.string(),
   correo: z.string().nullable(),
-  nombreUsuario: z.string(),
+  /** null: es del personal, no inicia sesión. */
+  nombreUsuario: z.string().nullable(),
   /** null si en la base tiene un rol que no es de los del sistema. */
   rol: z.object({ codigo: codigoRolSchema, nombre: z.string() }).nullable(),
   base: referenciaSchema,
@@ -194,9 +246,11 @@ export const listaUsuariosSchema = z.object({
   tamano: z.number().int(),
   total: z.number().int(),
   usuarios: z.array(usuarioRespuestaSchema),
-  /** Todos los usuarios del sistema, sin filtros. */
+  /** Todas las personas registradas, sin filtros. */
   resumen: z.object({
     total: z.number().int(),
+    /** Las que inician sesión en el sistema. */
+    conAcceso: z.number().int(),
     activos: z.number().int(),
     bloqueados: z.number().int(),
   }),

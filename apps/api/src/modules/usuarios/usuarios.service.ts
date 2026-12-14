@@ -10,6 +10,8 @@ import {
   type EstadoUsuario,
   type ListaUsuarios,
   type OpcionesUsuarios,
+  type PersonalEdicion,
+  ROL_SIN_BASE_NI_CARGO,
   type UsuarioEdicion,
   type UsuarioNuevo,
   type UsuarioRespuesta,
@@ -24,10 +26,22 @@ import { ContrasenasService } from '../auth/contrasenas.service.js';
 import { calcularPermisosEfectivos, rolDe } from '../auth/permisos.js';
 
 const MODULO = 'usuarios';
+
+/** Cargo y departamento que se asignan al médico (no los elige: atiende a todas las bases). */
+const CARGO_MEDICO = 'Médico ocupacional';
+const DEPARTAMENTO_MEDICO = 'Seguridad y Salud Ocupacional';
 const ENTIDAD = 'usuario';
 
-/** Solo los usuarios del sistema: los pacientes no tienen nombre de usuario. */
+/** Solo los usuarios del sistema: el personal (pacientes) no tiene nombre de usuario. */
 const DEL_SISTEMA = { nombreUsuario: { not: null } } satisfies Prisma.UsuarioWhereInput;
+const DEL_PERSONAL = { nombreUsuario: null } satisfies Prisma.UsuarioWhereInput;
+
+/** Cómo se nombra a alguien en la auditoría: su usuario o, si es del personal, su nombre. */
+const nombreEnAuditoria = (u: {
+  nombreUsuario: string | null;
+  nombres: string;
+  apellidos: string;
+}) => u.nombreUsuario ?? `${u.nombres} ${u.apellidos}`;
 
 /** Lo que se lee de un usuario. Nunca el hash de la contraseña ni el secreto TOTP. */
 const SELECCION_USUARIO = {
@@ -80,7 +94,7 @@ function aRespuesta(u: UsuarioLeido, ahora = new Date()): UsuarioRespuesta {
     sexo: u.sexo,
     fechaNacimiento: deFechaSql(u.fechaNacimiento),
     correo: u.correo,
-    nombreUsuario: u.nombreUsuario ?? '',
+    nombreUsuario: u.nombreUsuario,
     rol: rol ? { codigo: rol, nombre: u.rol?.nombre ?? rol } : null,
     base: { id: u.base.idBase, nombre: u.base.nombre },
     cargo: { id: u.cargo.idCargo, nombre: u.cargo.nombre },
@@ -96,6 +110,7 @@ function aRespuesta(u: UsuarioLeido, ahora = new Date()): UsuarioRespuesta {
 
 /** Los campos editables tal como están guardados, para compararlos con lo que llega. */
 function editablesDe(u: UsuarioLeido): Editables {
+  const sinBaseNiCargo = rolDe(u) === ROL_SIN_BASE_NI_CARGO;
   return {
     cedula: u.cedula,
     nombres: u.nombres,
@@ -106,8 +121,9 @@ function editablesDe(u: UsuarioLeido): Editables {
     nombreUsuario: u.nombreUsuario ?? '',
     // Un rol fuera de los del sistema nunca coincide: obliga a guardar uno válido
     rol: rolDe(u) ?? ('' as Editables['rol']),
-    idBase: u.base.idBase,
-    idCargo: u.cargo.idCargo,
+    // El médico no elige base ni cargo: se comparan como null, igual que llegan del formulario
+    idBase: sinBaseNiCargo ? null : u.base.idBase,
+    idCargo: sinBaseNiCargo ? null : u.cargo.idCargo,
     codigoMedico: u.codigoMedico,
   };
 }
@@ -194,10 +210,10 @@ export class UsuariosService {
   }
 
   async listar(consulta: ConsultaUsuarios): Promise<ListaUsuarios> {
-    const { q, rol, estado, pagina, tamano } = consulta;
+    const { q, rol, tipo, estado, pagina, tamano } = consulta;
     const where: Prisma.UsuarioWhereInput = {
       AND: [
-        DEL_SISTEMA,
+        ...(tipo === 'sistema' ? [DEL_SISTEMA] : tipo === 'personal' ? [DEL_PERSONAL] : []),
         ...(rol ? [{ rol: { codigo: rol } }] : []),
         ...(estado ? [{ estado }] : []),
         ...filtroBusqueda(q),
@@ -205,46 +221,57 @@ export class UsuariosService {
     };
     const ahora = new Date();
 
-    const [total, usuarios, todos, activos, bloqueados] = await this.prisma.$transaction([
-      this.prisma.usuario.count({ where }),
-      this.prisma.usuario.findMany({
-        where,
-        select: SELECCION_USUARIO,
-        orderBy: [{ apellidos: 'asc' }, { nombres: 'asc' }, { idUsuario: 'asc' }],
-        skip: (pagina - 1) * tamano,
-        take: tamano,
-      }),
-      this.prisma.usuario.count({ where: DEL_SISTEMA }),
-      this.prisma.usuario.count({ where: { ...DEL_SISTEMA, estado: 'activo' } }),
-      this.prisma.usuario.count({ where: { ...DEL_SISTEMA, bloqueadoHasta: { gt: ahora } } }),
-    ]);
+    const [total, usuarios, todos, conAcceso, activos, bloqueados] = await this.prisma.$transaction(
+      [
+        this.prisma.usuario.count({ where }),
+        this.prisma.usuario.findMany({
+          where,
+          select: SELECCION_USUARIO,
+          orderBy: [{ apellidos: 'asc' }, { nombres: 'asc' }, { idUsuario: 'asc' }],
+          skip: (pagina - 1) * tamano,
+          take: tamano,
+        }),
+        this.prisma.usuario.count(),
+        this.prisma.usuario.count({ where: DEL_SISTEMA }),
+        this.prisma.usuario.count({ where: { estado: 'activo' } }),
+        this.prisma.usuario.count({ where: { ...DEL_SISTEMA, bloqueadoHasta: { gt: ahora } } }),
+      ],
+    );
 
     return {
       pagina,
       tamano,
       total,
       usuarios: usuarios.map((u) => aRespuesta(u, ahora)),
-      resumen: { total: todos, activos, bloqueados },
+      resumen: { total: todos, conAcceso, activos, bloqueados },
     };
   }
 
   async detalle(id: number): Promise<UsuarioRespuesta> {
-    return aRespuesta(await this.leer(id));
+    return aRespuesta(await this.leer(id, 'todos'));
   }
 
   // ------------------------------------------------------------ escritura
 
   async crear(datos: UsuarioNuevo): Promise<UsuarioRespuesta> {
     await this.asegurarUnicos(datos);
-    await this.asegurarOrganizacion(datos.idBase, datos.idCargo, true);
+    const organizacion = await this.organizacionDe(datos, true);
     const idRol = await this.idRol(datos.rol);
-    const { contrasena, rol: _rol, fechaNacimiento, ...resto } = datos;
+    const {
+      contrasena,
+      rol: _rol,
+      fechaNacimiento,
+      idBase: _base,
+      idCargo: _cargo,
+      ...resto
+    } = datos;
 
     let creado: UsuarioLeido;
     try {
       creado = await this.prisma.usuario.create({
         data: {
           ...resto,
+          ...organizacion,
           idRol,
           fechaNacimiento: aFechaSql(fechaNacimiento),
           contrasenaHash: await this.contrasenas.hash(contrasena),
@@ -292,11 +319,12 @@ export class UsuariosService {
       await this.asegurarOtroAdministrador(id);
     }
     await this.asegurarUnicos(datos, id);
-    if (cambiados.includes('idBase') || cambiados.includes('idCargo')) {
-      await this.asegurarOrganizacion(datos.idBase, datos.idCargo, cambiados.includes('idCargo'));
-    }
+    const organizacion =
+      cambiados.includes('idBase') || cambiados.includes('idCargo')
+        ? await this.organizacionDe(datos, cambiados.includes('idCargo'))
+        : {};
 
-    const { rol, fechaNacimiento, ...resto } = datos;
+    const { rol, fechaNacimiento, idBase: _base, idCargo: _cargo, ...resto } = datos;
     const idRol = cambiaRol ? await this.idRol(rol) : undefined;
     let actualizado: UsuarioLeido;
     try {
@@ -305,6 +333,7 @@ export class UsuariosService {
           where: { idUsuario: id },
           data: {
             ...resto,
+            ...organizacion,
             fechaNacimiento: aFechaSql(fechaNacimiento),
             ...(idRol !== undefined && { idRol }),
           },
@@ -332,12 +361,61 @@ export class UsuariosService {
     return aRespuesta(actualizado);
   }
 
+  /** Datos de alguien del personal (no inicia sesión): sin usuario, rol ni contraseña. */
+  async actualizarPersonal(id: number, datos: PersonalEdicion): Promise<UsuarioRespuesta> {
+    const anterior = await this.leer(id, 'personal');
+    const guardados: PersonalEdicion = {
+      cedula: anterior.cedula,
+      nombres: anterior.nombres,
+      apellidos: anterior.apellidos,
+      sexo: anterior.sexo,
+      fechaNacimiento: deFechaSql(anterior.fechaNacimiento),
+      correo: anterior.correo,
+      idBase: anterior.base.idBase,
+      idCargo: anterior.cargo.idCargo,
+    };
+    const cambiados = (Object.keys(datos) as (keyof PersonalEdicion)[]).filter(
+      (campo) => datos[campo] !== guardados[campo],
+    );
+    if (cambiados.length === 0) return aRespuesta(anterior);
+
+    await this.asegurarUnicos({ ...datos, nombreUsuario: null }, id);
+    if (cambiados.includes('idBase') || cambiados.includes('idCargo')) {
+      await this.asegurarOrganizacion(datos.idBase, datos.idCargo, cambiados.includes('idCargo'));
+    }
+
+    const { fechaNacimiento, ...resto } = datos;
+    let actualizado: UsuarioLeido;
+    try {
+      actualizado = await this.prisma.usuario.update({
+        where: { idUsuario: id },
+        data: { ...resto, fechaNacimiento: aFechaSql(fechaNacimiento) },
+        select: SELECCION_USUARIO,
+      });
+    } catch (error) {
+      if (esConflictoUnico(error))
+        throw new ConflictException('Ya existe una persona con esos datos');
+      throw error;
+    }
+
+    await this.auditoria.registrar({
+      accion: 'actualizar',
+      modulo: MODULO,
+      entidad: ENTIDAD,
+      idEntidad: id,
+      descripcion: `Editar datos de ${datos.nombres} ${datos.apellidos} (personal)`,
+      valorAnterior: Object.fromEntries(cambiados.map((c) => [c, guardados[c]])),
+      valorNuevo: Object.fromEntries(cambiados.map((c) => [c, datos[c]])),
+    });
+    return aRespuesta(actualizado);
+  }
+
   async cambiarEstado(
     id: number,
     estado: EstadoUsuario,
     actual: UsuarioPeticion,
   ): Promise<UsuarioRespuesta> {
-    const anterior = await this.leer(id);
+    const anterior = await this.leer(id, 'todos');
     if (anterior.estado === estado) return aRespuesta(anterior);
 
     if (estado === 'inactivo') {
@@ -362,7 +440,7 @@ export class UsuariosService {
       modulo: MODULO,
       entidad: ENTIDAD,
       idEntidad: id,
-      descripcion: `${estado === 'activo' ? 'Activar' : 'Desactivar'} usuario ${anterior.nombreUsuario}`,
+      descripcion: `${estado === 'activo' ? 'Activar' : 'Desactivar'} usuario ${nombreEnAuditoria(anterior)}`,
       valorAnterior: { estado: anterior.estado },
       valorNuevo: { estado },
     });
@@ -469,12 +547,26 @@ export class UsuariosService {
 
   // ------------------------------------------------------------ apoyo
 
-  private async leer(id: number): Promise<UsuarioLeido> {
+  /** Por defecto solo usuarios del sistema: contraseña, permisos y rol no aplican al personal. */
+  private async leer(
+    id: number,
+    tipo: 'sistema' | 'personal' | 'todos' = 'sistema',
+  ): Promise<UsuarioLeido> {
     const usuario = await this.prisma.usuario.findFirst({
-      where: { idUsuario: id, ...DEL_SISTEMA },
+      where: {
+        idUsuario: id,
+        ...(tipo === 'sistema' && DEL_SISTEMA),
+        ...(tipo === 'personal' && DEL_PERSONAL),
+      },
       select: SELECCION_USUARIO,
     });
-    if (!usuario) throw new NotFoundException('El usuario no existe');
+    if (!usuario) {
+      throw new NotFoundException(
+        tipo === 'personal'
+          ? 'La persona no existe o tiene acceso al sistema'
+          : 'El usuario no existe',
+      );
+    }
     return usuario;
   }
 
@@ -486,14 +578,14 @@ export class UsuariosService {
 
   /** 409 con el campo repetido; la cédula de un paciente tiene su propio mensaje. */
   private async asegurarUnicos(
-    datos: Pick<UsuarioEdicion, 'cedula' | 'correo' | 'nombreUsuario'>,
+    datos: Pick<UsuarioEdicion, 'cedula' | 'correo'> & { nombreUsuario: string | null },
     idExcluido?: number,
   ): Promise<void> {
     const existentes = await this.prisma.usuario.findMany({
       where: {
         OR: [
           { cedula: datos.cedula },
-          { nombreUsuario: datos.nombreUsuario },
+          ...(datos.nombreUsuario ? [{ nombreUsuario: datos.nombreUsuario }] : []),
           ...(datos.correo ? [{ correo: datos.correo }] : []),
         ],
         ...(idExcluido !== undefined && { NOT: { idUsuario: idExcluido } }),
@@ -507,23 +599,60 @@ export class UsuariosService {
       errores.push({
         campo: 'cedula',
         mensaje:
-          conCedula.nombreUsuario === null
+          conCedula.nombreUsuario === null && datos.nombreUsuario !== null
             ? 'Esa cédula es de un paciente registrado; todavía no se puede darle acceso al sistema'
-            : 'Ya existe un usuario con esa cédula',
+            : 'Ya existe una persona con esa cédula',
       });
     }
-    if (existentes.some((u) => u.nombreUsuario === datos.nombreUsuario)) {
+    if (datos.nombreUsuario && existentes.some((u) => u.nombreUsuario === datos.nombreUsuario)) {
       errores.push({ campo: 'nombreUsuario', mensaje: 'Ese nombre de usuario ya está en uso' });
     }
     if (
       datos.correo &&
       existentes.some((u) => u.correo?.toLowerCase() === datos.correo?.toLowerCase())
     ) {
-      errores.push({ campo: 'correo', mensaje: 'Ya existe un usuario con ese correo' });
+      errores.push({ campo: 'correo', mensaje: 'Ya existe una persona con ese correo' });
     }
     if (errores.length > 0) {
       throw new ConflictException({ message: errores.map((e) => e.mensaje).join('. '), errores });
     }
+  }
+
+  /**
+   * Base y cargo que se guardan. El médico no los elige (llegan en null): se le pone el cargo
+   * «Médico ocupacional» (se crea si no existe) y la primera base, porque la tabla exige una.
+   */
+  private async organizacionDe(
+    datos: Pick<UsuarioEdicion, 'idBase' | 'idCargo'>,
+    validarCargo: boolean,
+  ): Promise<{ idBase: number; idCargo: number }> {
+    if (datos.idBase !== null && datos.idCargo !== null) {
+      await this.asegurarOrganizacion(datos.idBase, datos.idCargo, validarCargo);
+      return { idBase: datos.idBase, idCargo: datos.idCargo };
+    }
+    const base = await this.prisma.base.findFirst({
+      select: { idBase: true },
+      orderBy: { idBase: 'asc' },
+    });
+    if (!base) throw new BadRequestException('No hay bases registradas');
+    const existente = await this.prisma.cargo.findUnique({
+      where: { nombre: CARGO_MEDICO },
+      select: { idCargo: true },
+    });
+    if (existente) return { idBase: base.idBase, idCargo: existente.idCargo };
+    const departamento = await this.prisma.departamento.upsert({
+      where: { nombre: DEPARTAMENTO_MEDICO },
+      update: {},
+      create: { nombre: DEPARTAMENTO_MEDICO },
+      select: { idDepartamento: true },
+    });
+    const cargo = await this.prisma.cargo.upsert({
+      where: { nombre: CARGO_MEDICO },
+      update: {},
+      create: { nombre: CARGO_MEDICO, idDepartamento: departamento.idDepartamento },
+      select: { idCargo: true },
+    });
+    return { idBase: base.idBase, idCargo: cargo.idCargo };
   }
 
   /** La base debe existir; el cargo, existir y estar activo (si se está eligiendo). */

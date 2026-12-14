@@ -87,7 +87,16 @@ const lista = (usuarios: UsuarioRespuesta[]): ListaUsuarios => ({
   tamano: 20,
   total: usuarios.length,
   usuarios,
-  resumen: { total: 3, activos: 2, bloqueados: 1 },
+  resumen: { total: 4, conAcceso: 3, activos: 3, bloqueados: 1 },
+});
+
+/** Alguien del personal: cargado por SQL, sin usuario ni rol. */
+const TRABAJADOR = usuario(4, 'x', {
+  nombres: 'Juan Carlos',
+  apellidos: 'Trabajador Ficticio',
+  nombreUsuario: null,
+  rol: null,
+  base: { id: 2, nombre: 'Guaranda' },
 });
 
 function abrirUsuarios(respuestas = {}) {
@@ -95,7 +104,7 @@ function abrirUsuarios(respuestas = {}) {
     usuario: USUARIO_ADMIN,
     respuestas: {
       '/api/v1/usuarios/opciones': () => Response.json(OPCIONES),
-      [LISTA]: () => Response.json(lista([ADMIN, MEDICO, APOYO])),
+      [LISTA]: () => Response.json(lista([ADMIN, MEDICO, APOYO, TRABAJADOR])),
       ...respuestas,
     },
   });
@@ -186,8 +195,9 @@ describe('Página Usuarios', () => {
     await usuarioEvt.type(m.getByLabelText('Nombre de usuario'), 'PNuevo');
     await usuarioEvt.selectOptions(m.getByLabelText('Rol'), 'medico_ocupacional');
     await usuarioEvt.type(m.getByLabelText('Contraseña'), 'Clave segura 2026');
-    await usuarioEvt.selectOptions(m.getByLabelText('Base'), '2');
-    await usuarioEvt.selectOptions(m.getByLabelText('Cargo'), '5');
+    // El médico no elige base ni cargo: atiende a todas las bases
+    expect(m.queryByLabelText('Base')).not.toBeInTheDocument();
+    expect(m.queryByLabelText('Cargo')).not.toBeInTheDocument();
 
     await usuarioEvt.click(m.getByRole('button', { name: 'Crear usuario' }));
     expect(await m.findByText('Ingresa el código del médico')).toBeInTheDocument();
@@ -207,8 +217,8 @@ describe('Página Usuarios', () => {
       nombreUsuario: 'pnuevo',
       rol: 'medico_ocupacional',
       contrasena: 'Clave segura 2026',
-      idBase: 2,
-      idCargo: 5,
+      idBase: null,
+      idCargo: null,
       codigoMedico: 'MSP-77',
     });
   });
@@ -295,6 +305,60 @@ describe('Página Usuarios', () => {
       ),
     ).toBeInTheDocument();
     expect(enviado).toEqual({ contrasena: 'Nueva clave 2027' });
+  });
+
+  it('muestra al personal sin acceso y edita solo sus datos', async () => {
+    const usuarioEvt = userEvent.setup();
+    let enviado: unknown;
+    abrirUsuarios({
+      [`${LISTA}&tipo=personal`]: () => Response.json(lista([TRABAJADOR])),
+      'PATCH /api/v1/usuarios/4/personal': (init?: RequestInit) => {
+        enviado = cuerpo(init);
+        return Response.json(TRABAJADOR);
+      },
+    });
+
+    const tabla = await screen.findByRole('table', { name: 'Usuarios' }, CARGA);
+    const fila = within(tabla).getByText('Trabajador Ficticio Juan Carlos').closest('tr')!;
+    expect(fila).toHaveTextContent(/Sin acceso.*Personal.*Analista.*Guaranda/);
+    expect(screen.getByText('Personas').parentElement).toHaveTextContent('3 con acceso al sistema');
+
+    await usuarioEvt.selectOptions(screen.getByLabelText('Acceso'), 'personal');
+    await waitFor(() =>
+      expect(screen.getByRole('table', { name: 'Usuarios' })).not.toHaveTextContent('cmedico'),
+    );
+
+    // No inicia sesión: ni permisos ni contraseña
+    await usuarioEvt.click(
+      screen.getByRole('button', { name: 'Opciones de Juan Carlos Trabajador Ficticio' }),
+    );
+    const menu = await screen.findByRole('menu', { hidden: true });
+    expect(
+      within(menu)
+        .getAllByRole('menuitem', { hidden: true })
+        .map((o) => o.textContent),
+    ).toEqual(['Editar', 'Desactivar']);
+    await usuarioEvt.click(await opcionDelMenu('Editar'));
+
+    const modal = await screen.findByRole('dialog', { name: 'Editar persona' });
+    expect(within(modal).queryByLabelText('Nombre de usuario')).not.toBeInTheDocument();
+    expect(within(modal).queryByLabelText('Rol')).not.toBeInTheDocument();
+    await usuarioEvt.type(within(modal).getByLabelText('Correo (opcional)'), 'juan@ejemplo.ec');
+    await usuarioEvt.click(within(modal).getByRole('button', { name: 'Guardar cambios' }));
+
+    expect(
+      await screen.findByText('Datos de Juan Carlos Trabajador Ficticio guardados'),
+    ).toBeInTheDocument();
+    expect(enviado).toEqual({
+      cedula: '0102030400',
+      nombres: 'Juan Carlos',
+      apellidos: 'Trabajador Ficticio',
+      sexo: 'mujer',
+      fechaNacimiento: '1990-04-15',
+      correo: 'juan@ejemplo.ec',
+      idBase: 2,
+      idCargo: 5,
+    });
   });
 
   it('desactiva un usuario después de confirmar', async () => {

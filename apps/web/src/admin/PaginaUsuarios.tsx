@@ -22,7 +22,9 @@ import {
 import {
   type CodigoRol,
   type EstadoUsuario,
+  ROL_SIN_BASE_NI_CARGO,
   TAMANO_PAGINA_USUARIOS,
+  type TipoUsuario,
   type UsuarioRespuesta,
 } from '@smo/shared';
 import { useEffect, useState } from 'react';
@@ -30,19 +32,32 @@ import { useEffect, useState } from 'react';
 import { useAuth } from '../auth/useAuth';
 import { type FiltrosUsuarios, useOpcionesUsuarios, useUsuarios } from '../lib/consultas-usuarios';
 import { formatearFechaHora } from '../lib/fecha';
-import { ModalContrasena, ModalEstado, ModalPermisos, ModalUsuario } from './ModalesUsuario';
+import {
+  ModalContrasena,
+  ModalEstado,
+  ModalPermisos,
+  ModalPersonal,
+  ModalUsuario,
+} from './ModalesUsuario';
 
-// Usuarios del sistema (los que inician sesión). El administrador los crea, edita, activa o
-// desactiva, les restablece la contraseña y les otorga permisos extra.
+// Todas las personas registradas. Los usuarios del sistema (inician sesión): el administrador
+// los crea, edita, activa o desactiva, les restablece la contraseña y les otorga permisos extra.
+// El personal sin acceso (cargado por SQL o el seeder): se editan sus datos y su estado.
 
 /** Lo que se está haciendo con el modal abierto. */
 type Accion =
   | { tipo: 'crear' }
-  | { tipo: 'editar' | 'permisos' | 'contrasena' | 'estado'; usuario: UsuarioRespuesta };
+  | {
+      tipo: 'editar' | 'personal' | 'permisos' | 'contrasena' | 'estado';
+      usuario: UsuarioRespuesta;
+    };
 
-const FILTROS_INICIALES: FiltrosUsuarios = { q: '', rol: '', estado: '', pagina: 1 };
+const FILTROS_INICIALES: FiltrosUsuarios = { q: '', rol: '', tipo: '', estado: '', pagina: 1 };
 
 const nombreCompleto = (u: UsuarioRespuesta) => `${u.apellidos} ${u.nombres}`;
+
+/** Cómo se nombra a alguien en avisos y menús: su usuario o, si es del personal, su nombre. */
+const etiqueta = (u: UsuarioRespuesta) => u.nombreUsuario ?? `${u.nombres} ${u.apellidos}`;
 
 function EstadoUsuarioTag({ usuario }: { usuario: UsuarioRespuesta }) {
   return (
@@ -96,7 +111,7 @@ export default function PaginaUsuarios() {
   };
 
   const datos = consulta.data;
-  const hayFiltros = Boolean(filtros.q.trim() || filtros.rol || filtros.estado);
+  const hayFiltros = Boolean(filtros.q.trim() || filtros.rol || filtros.tipo || filtros.estado);
   const desde = datos ? (datos.pagina - 1) * datos.tamano + 1 : 0;
   const hasta = datos ? Math.min(datos.pagina * datos.tamano, datos.total) : 0;
 
@@ -106,7 +121,8 @@ export default function PaginaUsuarios() {
         <div>
           <Heading className="smo-pagina__titulo">Usuarios</Heading>
           <p className="smo-admin__descripcion">
-            Personas que inician sesión en el sistema, con su rol y sus permisos.
+            Quienes inician sesión en el sistema, con su rol y sus permisos, y el personal
+            registrado sin acceso.
           </p>
         </div>
         <Button
@@ -130,14 +146,16 @@ export default function PaginaUsuarios() {
 
       <div className="smo-indicadores smo-admin__resumen">
         <Tile className="smo-indicador">
-          <span className="smo-indicador__titulo">Usuarios</span>
+          <span className="smo-indicador__titulo">Personas</span>
           <strong className="smo-indicador__valor">{datos?.resumen.total ?? '—'}</strong>
-          <span className="smo-indicador__detalle">del sistema</span>
+          <span className="smo-indicador__detalle">
+            {datos ? `${datos.resumen.conAcceso} con acceso al sistema` : 'registradas'}
+          </span>
         </Tile>
         <Tile className="smo-indicador">
           <span className="smo-indicador__titulo">Activos</span>
           <strong className="smo-indicador__valor">{datos?.resumen.activos ?? '—'}</strong>
-          <span className="smo-indicador__detalle">pueden iniciar sesión</span>
+          <span className="smo-indicador__detalle">usuarios y personal</span>
         </Tile>
         <Tile className="smo-indicador">
           <span className="smo-indicador__titulo">Bloqueados</span>
@@ -167,6 +185,16 @@ export default function PaginaUsuarios() {
             {opciones.data?.roles.map((r) => (
               <SelectItem key={r.codigo} value={r.codigo} text={r.nombre} />
             ))}
+          </Select>
+          <Select
+            id="filtro-tipo"
+            labelText="Acceso"
+            value={filtros.tipo}
+            onChange={(e) => filtrar({ tipo: e.target.value as TipoUsuario | '' })}
+          >
+            <SelectItem value="" text="Todos" />
+            <SelectItem value="sistema" text="Con acceso al sistema" />
+            <SelectItem value="personal" text="Personal sin acceso" />
           </Select>
           <Select
             id="filtro-estado"
@@ -219,15 +247,31 @@ export default function PaginaUsuarios() {
                 <TableBody>
                   {consulta.data.usuarios.map((u) => {
                     const soyYo = u.id === yo?.id;
+                    const personal = u.nombreUsuario === null;
                     return (
                       <TableRow key={u.id}>
                         <TableCell>
                           <span className="smo-admin__nombre">{nombreCompleto(u)}</span>
                           <span className="smo-usuarios__cedula">{u.cedula}</span>
                         </TableCell>
-                        <TableCell>{u.nombreUsuario}</TableCell>
                         <TableCell>
-                          {u.rol?.nombre ?? <span className="smo-admin__sin-dato">Sin rol</span>}
+                          {personal ? (
+                            <Tag type="cool-gray" size="sm" title="No inicia sesión en el sistema">
+                              Sin acceso
+                            </Tag>
+                          ) : (
+                            u.nombreUsuario
+                          )}
+                        </TableCell>
+                        <TableCell>
+                          {personal ? (
+                            <>
+                              Personal
+                              <span className="smo-usuarios__extra">{u.cargo.nombre}</span>
+                            </>
+                          ) : (
+                            (u.rol?.nombre ?? <span className="smo-admin__sin-dato">Sin rol</span>)
+                          )}
                           {u.permisosExtra.length > 0 && (
                             <span className="smo-usuarios__extra">
                               +{u.permisosExtra.length}{' '}
@@ -235,13 +279,17 @@ export default function PaginaUsuarios() {
                             </span>
                           )}
                         </TableCell>
-                        <TableCell>{u.base.nombre}</TableCell>
+                        <TableCell>
+                          {u.rol?.codigo === ROL_SIN_BASE_NI_CARGO ? 'Todas' : u.base.nombre}
+                        </TableCell>
                         <TableCell>
                           <EstadoUsuarioTag usuario={u} />
                         </TableCell>
                         <TableCell>
                           {u.ultimoAcceso ? (
                             formatearFechaHora(u.ultimoAcceso)
+                          ) : personal ? (
+                            <span className="smo-admin__sin-dato">—</span>
                           ) : (
                             <span className="smo-admin__sin-dato">Nunca</span>
                           )}
@@ -249,8 +297,8 @@ export default function PaginaUsuarios() {
                         <TableCell className="smo-celda-accion">
                           <OverflowMenu
                             // iconDescription nombra el botón (y su tooltip); aria-label, el menú
-                            iconDescription={`Opciones de ${u.nombreUsuario}`}
-                            aria-label={`Opciones de ${u.nombreUsuario}`}
+                            iconDescription={`Opciones de ${etiqueta(u)}`}
+                            aria-label={`Opciones de ${etiqueta(u)}`}
                             size="sm"
                             flipped
                             menuOptionsClass="smo-usuarios__menu"
@@ -258,17 +306,24 @@ export default function PaginaUsuarios() {
                             <OverflowMenuItem
                               itemText="Editar"
                               disabled={!opciones.isSuccess}
-                              onClick={() => abrir({ tipo: 'editar', usuario: u })}
+                              onClick={() =>
+                                abrir({ tipo: personal ? 'personal' : 'editar', usuario: u })
+                              }
                             />
-                            <OverflowMenuItem
-                              itemText="Permisos"
-                              disabled={!opciones.isSuccess}
-                              onClick={() => abrir({ tipo: 'permisos', usuario: u })}
-                            />
-                            <OverflowMenuItem
-                              itemText="Restablecer contraseña"
-                              onClick={() => abrir({ tipo: 'contrasena', usuario: u })}
-                            />
+                            {/* El personal no inicia sesión: no tiene permisos ni contraseña */}
+                            {!personal && (
+                              <OverflowMenuItem
+                                itemText="Permisos"
+                                disabled={!opciones.isSuccess}
+                                onClick={() => abrir({ tipo: 'permisos', usuario: u })}
+                              />
+                            )}
+                            {!personal && (
+                              <OverflowMenuItem
+                                itemText="Restablecer contraseña"
+                                onClick={() => abrir({ tipo: 'contrasena', usuario: u })}
+                              />
+                            )}
                             <OverflowMenuItem
                               hasDivider
                               isDelete={u.estado === 'activo' && !soyYo}
@@ -322,10 +377,18 @@ export default function PaginaUsuarios() {
           onGuardado={(u) =>
             terminar(
               accion.tipo === 'crear'
-                ? `Usuario ${u.nombreUsuario} creado`
-                : `Usuario ${u.nombreUsuario} guardado`,
+                ? `Usuario ${etiqueta(u)} creado`
+                : `Usuario ${etiqueta(u)} guardado`,
             )
           }
+        />
+      )}
+      {accion?.tipo === 'personal' && opciones.data && (
+        <ModalPersonal
+          persona={accion.usuario}
+          opciones={opciones.data}
+          onCerrar={() => setAccion(null)}
+          onGuardado={(u) => terminar(`Datos de ${etiqueta(u)} guardados`)}
         />
       )}
       {accion?.tipo === 'permisos' && opciones.data && (
@@ -333,7 +396,7 @@ export default function PaginaUsuarios() {
           usuario={accion.usuario}
           opciones={opciones.data}
           onCerrar={() => setAccion(null)}
-          onGuardado={() => terminar(`Permisos de ${accion.usuario.nombreUsuario} guardados`)}
+          onGuardado={() => terminar(`Permisos de ${etiqueta(accion.usuario)} guardados`)}
         />
       )}
       {accion?.tipo === 'contrasena' && (
@@ -342,7 +405,7 @@ export default function PaginaUsuarios() {
           onCerrar={() => setAccion(null)}
           onGuardada={() =>
             terminar(
-              `Contraseña de ${accion.usuario.nombreUsuario} restablecida. Se cerraron sus sesiones abiertas.`,
+              `Contraseña de ${etiqueta(accion.usuario)} restablecida. Se cerraron sus sesiones abiertas.`,
             )
           }
         />
@@ -353,7 +416,9 @@ export default function PaginaUsuarios() {
           onCerrar={() => setAccion(null)}
           onCambiado={(u) =>
             terminar(
-              `Usuario ${u.nombreUsuario} ${u.estado === 'activo' ? 'activado' : 'desactivado'}`,
+              u.nombreUsuario === null
+                ? `${etiqueta(u)} quedó ${u.estado === 'activo' ? 'activa' : 'inactiva'}`
+                : `Usuario ${u.nombreUsuario} ${u.estado === 'activo' ? 'activado' : 'desactivado'}`,
             )
           }
         />

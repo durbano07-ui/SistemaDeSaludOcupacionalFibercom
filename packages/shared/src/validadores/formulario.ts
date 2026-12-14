@@ -7,3 +7,11 @@ export function idElegido(mensaje: string) {
     z.number({ error: mensaje }).int(mensaje).positive(mensaje),
   );
 }
+
+/** Como idElegido, pero puede quedar sin elegir (undefined). */
+export function idElegidoOpcional(mensaje: string) {
+  return z.preprocess(
+    (valor) => (valor === '' || valor === null || valor === undefined ? undefined : Number(valor)),
+    z.number({ error: mensaje }).int(mensaje).positive(mensaje).optional(),
+  );
+}

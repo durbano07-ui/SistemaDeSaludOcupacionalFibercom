@@ -1,4 +1,3 @@
-import { DocumentTasks, Locked, Stethoscope } from '@carbon/icons-react';
 import {
   Button,
   Form,
@@ -26,12 +25,6 @@ interface Aviso {
   titulo: string;
   detalle: string;
 }
-
-const PUNTOS = [
-  { icono: Stethoscope, texto: 'Atenciones, historia clínica y recetas de cada trabajador.' },
-  { icono: DocumentTasks, texto: 'Fichas de evaluación, matrices y reportes al día.' },
-  { icono: Locked, texto: 'Acceso según tu rol, con registro de cada acción.' },
-] as const;
 
 function textoIntentos(restantes: unknown): string {
   if (typeof restantes !== 'number') return 'Revisa los datos e inténtalo de nuevo.';
@@ -229,23 +222,6 @@ export function Login() {
           </Form>
         </Section>
       </main>
-
-      <aside className="smo-login__panel" aria-label="Acerca del sistema">
-        <span className="smo-login__barra" aria-hidden="true" />
-        <h2 className="smo-login__panel-titulo">Salud ocupacional de FIBERCOM, en un solo lugar</h2>
-        <p className="smo-login__panel-texto">
-          El consultorio médico de la empresa trabaja aquí: la información de salud de cada
-          trabajador, ordenada, segura y disponible cuando se necesita.
-        </p>
-        <ul className="smo-login__puntos">
-          {PUNTOS.map(({ icono: Icono, texto }) => (
-            <li key={texto}>
-              <Icono size={24} aria-hidden="true" />
-              <span>{texto}</span>
-            </li>
-          ))}
-        </ul>
-      </aside>
     </div>
   );
 }

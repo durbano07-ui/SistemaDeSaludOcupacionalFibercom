@@ -4,7 +4,9 @@ import {
   type EstadoUsuario,
   listaUsuariosSchema,
   opcionesUsuariosSchema,
+  type PersonalEdicion,
   TAMANO_PAGINA_USUARIOS,
+  type TipoUsuario,
   type UsuarioEdicion,
   type UsuarioNuevo,
   usuarioRespuestaSchema,
@@ -13,11 +15,12 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 
 import { enviar, pedir, pedirSinRespuesta } from './api';
 
-// Consultas del administrador para los usuarios del sistema.
+// Consultas del administrador para los usuarios del sistema y el personal.
 
 export interface FiltrosUsuarios {
   q: string;
   rol: CodigoRol | '';
+  tipo: TipoUsuario | '';
   estado: EstadoUsuario | '';
   pagina: number;
 }
@@ -35,6 +38,7 @@ export function useUsuarios(filtros: FiltrosUsuarios) {
   });
   if (filtros.q.trim()) parametros.set('q', filtros.q.trim());
   if (filtros.rol) parametros.set('rol', filtros.rol);
+  if (filtros.tipo) parametros.set('tipo', filtros.tipo);
   if (filtros.estado) parametros.set('estado', filtros.estado);
 
   return useQuery({
@@ -70,6 +74,16 @@ export function useGuardarUsuario() {
       cambio.id === undefined
         ? enviar('/usuarios', usuarioRespuestaSchema, cambio.datos)
         : enviar(`/usuarios/${cambio.id}`, usuarioRespuestaSchema, cambio.datos, 'PATCH'),
+    onSuccess: alCambiar,
+  });
+}
+
+/** Edita los datos de alguien del personal (no inicia sesión). */
+export function useGuardarPersonal() {
+  const alCambiar = useAlCambiar();
+  return useMutation({
+    mutationFn: ({ id, datos }: { id: number; datos: PersonalEdicion }) =>
+      enviar(`/usuarios/${id}/personal`, usuarioRespuestaSchema, datos, 'PATCH'),
     onSuccess: alCambiar,
   });
 }

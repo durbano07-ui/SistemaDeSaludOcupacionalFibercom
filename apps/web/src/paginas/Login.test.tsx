@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -38,20 +38,16 @@ async function notificacion(): Promise<HTMLElement> {
 }
 
 describe('Pantalla de login', () => {
-  it('muestra la tarjeta, el panel informativo y la ayuda, sin usuarios de prueba', async () => {
+  it('muestra la tarjeta y la ayuda, sin panel informativo ni usuarios de prueba', async () => {
     await abrirLogin(() => sesionDe(USUARIO_MEDICO));
 
     expect(screen.getByText('Sistema de Medicina Ocupacional')).toBeInTheDocument();
     expect(
       screen.getByText('¿Olvidaste tu contraseña? Pide al administrador que la restablezca.'),
     ).toBeInTheDocument();
-    const panel = screen.getByRole('complementary', { name: 'Acerca del sistema' });
     expect(
-      within(panel).getByRole('heading', {
-        name: 'Salud ocupacional de FIBERCOM, en un solo lugar',
-      }),
-    ).toBeInTheDocument();
-    expect(within(panel).getAllByRole('listitem')).toHaveLength(3);
+      screen.queryByRole('complementary', { name: 'Acerca del sistema' }),
+    ).not.toBeInTheDocument();
     expect(screen.queryByText(/usuarios de prueba/i)).not.toBeInTheDocument();
   });
 

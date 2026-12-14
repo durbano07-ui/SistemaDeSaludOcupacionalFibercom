@@ -1,14 +1,8 @@
-// Pantalla de inicio de sesión: tarjeta blanca a la izquierda y panel oscuro a la derecha.
-// En pantallas angostas el panel pasa debajo.
+// Pantalla de inicio de sesión: tarjeta blanca centrada sobre fondo gris.
 .smo-login {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   min-block-size: 100vh;
   background-color: var(--cds-background);
-
-  @media (max-width: 42rem) {
-    grid-template-columns: 1fr;
-  }
 
   &__principal {
     display: flex;
@@ -55,58 +49,6 @@
   &__ayuda {
     font-size: 0.875rem;
     color: var(--cds-text-secondary);
-  }
-
-  &__panel {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    gap: 1.5rem;
-    padding: 4rem 3rem;
-    background-color: var(--smo-negro);
-    color: #fff;
-
-    @media (max-width: 42rem) {
-      padding: 3rem 1.5rem;
-    }
-  }
-
-  &__barra {
-    display: block;
-    inline-size: 4rem;
-    block-size: 0.375rem;
-    background-color: var(--smo-amarillo);
-  }
-
-  &__panel-titulo {
-    max-inline-size: 28rem;
-    font-size: 2rem;
-    font-weight: 400;
-    line-height: 1.25;
-  }
-
-  &__panel-texto {
-    max-inline-size: 28rem;
-    color: #c6c6c6;
-  }
-
-  &__puntos {
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
-    max-inline-size: 28rem;
-
-    li {
-      display: flex;
-      align-items: flex-start;
-      gap: 0.75rem;
-    }
-
-    svg {
-      flex-shrink: 0;
-      fill: var(--smo-amarillo);
-    }
   }
 }
 
