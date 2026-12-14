@@ -9,87 +9,171 @@ import {
   type Totales,
 } from '@smo/shared';
 
-import { h } from '../../../common/pdf/html.js';
-import { PdfService } from '../../../common/pdf/pdf.service.js';
+import {
+  bloqueRojo,
+  cabecera,
+  COLOR,
+  conLineaSuperior,
+  dato,
+  firma,
+  linea,
+  rejilla,
+} from '../../../common/pdf/bloques.js';
+import { ANCHO_UTIL } from '../../../common/pdf/pdf.service.js';
+import type {
+  Content,
+  ContentStack,
+  ContentTable,
+  ContentText,
+  TableCell,
+} from '../../../common/pdf/tipos.js';
 import { EMPRESA, type Encabezado, fechaCorta, SUBTITULO, textoPorcentaje } from './comun.js';
 
-// Formato de los documentos FIBERCOM (receta, certificado, historia clínica): logo y fecha de
-// emisión, título espaciado, subtítulo con línea roja, datos en un bloque con borde rojo, firma y
-// pie con la empresa. La paginación y "Generado el … por …" van en el pie de Puppeteer.
-const ROJO = '#c14130';
-const ESTILOS = `
-  * { box-sizing: border-box; }
-  body { margin: 0; padding: 0 2px; font: 10px/1.4 Arial, Helvetica, sans-serif; color: #1d1d1b; }
-  .cabecera { position: relative; display: flex; flex-direction: column; align-items: center;
-              padding-bottom: 10px; margin-bottom: 12px; border-bottom: 2px solid #1d1d1b; }
-  .cabecera img { align-self: flex-start; height: 40px; }
-  .emitido { position: absolute; top: 4px; right: 0; padding: 3px 10px; border-radius: 10px;
-             background: #f4f4f4; color: #525252; font-size: 9px; }
-  .cabecera h1 { margin: 6px 0 2px; font-size: 17px; letter-spacing: 0.2em; text-align: center; }
-  .cabecera .sub { margin: 0; padding-bottom: 4px; border-bottom: 3px solid ${ROJO};
-                   color: #525252; font-size: 10px; letter-spacing: 0.08em; }
-  .datos { margin-bottom: 12px; padding: 8px 12px; border-left: 4px solid ${ROJO}; }
-  .datos h3, h2.seccion { margin: 0 0 6px; font-size: 10px; letter-spacing: 0.06em; }
-  .datos dl { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px 12px; margin: 0; }
-  .datos dt { font-size: 9px; font-weight: bold; }
-  .datos dd { margin: 0; }
-  h2 { font-size: 11px; margin: 14px 0 6px; padding-bottom: 3px; border-bottom: 2px solid ${ROJO};
-       letter-spacing: 0.04em; page-break-after: avoid; }
-  table { width: 100%; border-collapse: collapse; margin-bottom: 8px; page-break-inside: auto; }
-  tr { page-break-inside: avoid; }
-  th { background: #1d1d1b; color: #fff; font-weight: bold; padding: 5px 4px; border: 1px solid #8d8d8d; }
-  td { padding: 4px; border: 1px solid #8d8d8d; vertical-align: top; }
-  td.n { text-align: right; white-space: nowrap; }
-  tr.total td { font-weight: bold; background: #f4f4f4; }
-  .tarjetas { display: flex; gap: 6px; margin-bottom: 10px; }
-  .tarjeta { flex: 1; border: 1px solid #c6c6c6; border-top: 3px solid ${ROJO}; padding: 6px; }
-  .tarjeta b { display: block; font-size: 16px; }
-  .si { color: #198038; font-weight: bold; }
-  .no { color: #da1e28; font-weight: bold; }
-  .salto { page-break-before: always; }
-  .vacio { color: #525252; font-style: italic; }
-  .barra { display: flex; align-items: center; gap: 6px; }
-  .barra span { display: block; height: 8px; background: ${ROJO}; }
-  .columnas { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
-  .firma { display: grid; grid-template-columns: 1fr 1fr; align-items: end; gap: 24px;
-           margin-top: 36px; page-break-inside: avoid; }
-  .firma .persona { display: flex; flex-direction: column; align-items: center; font-size: 9px; }
-  .firma .linea { width: 80%; margin-bottom: 4px; border-top: 1px solid #1d1d1b; }
-  .firma .digital { padding: 12px; border: 1px dashed #a8a8a8; color: #8d8d8d; font-size: 9px;
-                    text-align: center; }
-  footer { margin-top: 14px; padding-top: 6px; border-top: 1px solid #e0e0e0; color: #525252;
-           font-size: 9px; page-break-inside: avoid; }
-`;
+// Reportes en PDF (pdfmake) con el formato de los documentos FIBERCOM: logo y fecha de emisión,
+// título espaciado, subtítulo con línea roja, datos en un bloque con borde rojo, firma y pie con
+// la empresa. La paginación y "Generado el … por …" van en el pie de PdfService.
 
-function documento(e: Encabezado, cuerpo: string): string {
-  const dato = (etiqueta: string, valor: string) =>
-    `<div><dt>${h(etiqueta)}:</dt><dd>${h(valor)}</dd></div>`;
-  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${h(e.titulo)}</title>
-<style>${ESTILOS}</style></head><body>
-<header class="cabecera"><img src="${PdfService.logo}" alt="FIBERCOM">
-  <span class="emitido">Emitido: ${h(e.emitido)}</span>
-  <h1>${h(e.titulo)}</h1><p class="sub">${h(SUBTITULO)}</p></header>
-<section class="datos"><h3>DATOS DEL REPORTE</h3><dl>
-  ${dato('Período', e.periodo)}${dato('Base', e.base)}${dato('Cargo', e.cargo)}${dato('Elaborado por', e.responsable)}
-</dl></section>
-${cuerpo}
-<div class="firma"><div class="persona"><div class="linea"></div><span>${h(e.responsable)}</span>
-  <span>Medicina Ocupacional</span></div>
-  <div class="digital">Documento no firmado digitalmente</div></div>
-<footer><b>${h(EMPRESA)}</b> | Documento generado electrónicamente · Uso interno de Seguridad y
-  Salud Ocupacional</footer>
-</body></html>`;
+/** Letra base de los reportes, en puntos (10 px). */
+export const TAMANO_REPORTE = 7.5;
+
+/** Contenido del reporte con la cabecera, los datos del reporte, la firma y el pie. */
+function documento(e: Encabezado, horizontal: boolean, cuerpo: Content[]): Content {
+  const ancho = horizontal ? ANCHO_UTIL.horizontal : ANCHO_UTIL.vertical;
+  return [
+    cabecera({
+      ancho,
+      altoLogo: 30,
+      fecha: `Emitido: ${e.emitido}`,
+      titulo: e.titulo,
+      tamanoTitulo: 12.75,
+      subtitulo: SUBTITULO,
+      tamanoSubtitulo: TAMANO_REPORTE,
+    }),
+    bloqueRojo(
+      'DATOS DEL REPORTE',
+      rejilla([
+        { contenido: dato('Período', e.periodo, 6.75) },
+        { contenido: dato('Base', e.base, 6.75) },
+        { contenido: dato('Cargo', e.cargo, 6.75) },
+        { contenido: dato('Elaborado por', e.responsable, 6.75) },
+      ]),
+      TAMANO_REPORTE,
+    ),
+    ...cuerpo,
+    firma({
+      ancho,
+      tamano: 6.75,
+      lineas: [e.responsable, 'Medicina Ocupacional'],
+      margenSuperior: 27,
+    }),
+    conLineaSuperior(ancho, {
+      text: [
+        { text: EMPRESA, bold: true },
+        ' | Documento generado electrónicamente · Uso interno de Seguridad y Salud Ocupacional',
+      ],
+      fontSize: 6.75,
+      color: COLOR.gris,
+    }),
+  ];
 }
 
-const tabla = (encabezados: string[], filas: string) =>
-  `<table><thead><tr>${encabezados.map((t) => `<th>${h(t)}</th>`).join('')}</tr></thead><tbody>${filas}</tbody></table>`;
+/** Título de sección con línea roja debajo. */
+const seccion = (titulo: string, ancho: number, saltoAntes = false): Content => ({
+  stack: [
+    { text: titulo, bold: true, fontSize: 8.25, characterSpacing: 0.3, margin: [0, 0, 0, 2] },
+    linea(ancho, 1.5, COLOR.rojo),
+  ],
+  margin: [0, 10, 0, 5],
+  ...(saltoAntes && { pageBreak: 'before' as const }),
+});
 
-const celdaCumple = (cumple: 'si' | 'no' | null) =>
+type Celda = TableCell;
+
+/** Celda numérica alineada a la derecha. */
+const n = (valor: string | number): ContentText => ({ text: String(valor), alignment: 'right' });
+const vacio = (columnas: number): Celda[] => [
+  {
+    text: 'Sin atenciones en el período',
+    italics: true,
+    color: COLOR.gris,
+    colSpan: columnas,
+  },
+  ...Array.from({ length: columnas - 1 }, () => ({ text: '' })),
+];
+/** Fila de totales: negrita y fondo gris. */
+const total = (celdas: (string | ContentText)[]): Celda[] =>
+  celdas.map((c) => ({
+    ...(typeof c === 'string' ? { text: c } : c),
+    bold: true,
+    fillColor: COLOR.fondo,
+  }));
+
+/** Tabla con encabezado negro que se repite en cada página. */
+function tabla(
+  encabezados: string[],
+  filas: Celda[][],
+  widths: ContentTable['table']['widths'] = encabezados.map(() => '*'),
+): Content {
+  return {
+    table: {
+      headerRows: 1,
+      dontBreakRows: true,
+      widths,
+      body: [
+        encabezados.map((t) => ({
+          text: t,
+          bold: true,
+          color: '#fff',
+          fillColor: COLOR.negro,
+        })),
+        ...filas,
+      ],
+    },
+    layout: {
+      hLineWidth: () => 0.75,
+      vLineWidth: () => 0.75,
+      hLineColor: () => COLOR.grisClaro,
+      vLineColor: () => COLOR.grisClaro,
+      paddingLeft: () => 3,
+      paddingRight: () => 3,
+      paddingTop: () => 3,
+      paddingBottom: () => 3,
+    },
+    margin: [0, 0, 0, 6],
+  };
+}
+
+const celdaCumple = (cumple: 'si' | 'no' | null): ContentText =>
   cumple === 'si'
-    ? '<td class="si">✔ Sí</td>'
+    ? { text: 'Sí', bold: true, color: COLOR.exito }
     : cumple === 'no'
-      ? '<td class="no">✖ No</td>'
-      : '<td>—</td>';
+      ? { text: 'No', bold: true, color: COLOR.error }
+      : { text: '—' };
+
+/** Tarjetas de totales en fila: borde gris, línea roja arriba, número grande. */
+function tarjetas(lista: [string, number][]): Content {
+  return {
+    columns: lista.map(([titulo, valor]) => ({
+      width: '*',
+      table: {
+        widths: ['*'],
+        body: [[{ stack: [titulo, { text: String(valor), bold: true, fontSize: 12 }] }]],
+      },
+      layout: {
+        hLineWidth: (i: number) => (i === 0 ? 2.25 : 0.75),
+        vLineWidth: () => 0.75,
+        hLineColor: (i: number) => (i === 0 ? COLOR.rojo : '#c6c6c6'),
+        vLineColor: () => '#c6c6c6',
+        paddingLeft: () => 5,
+        paddingRight: () => 5,
+        paddingTop: () => 5,
+        paddingBottom: () => 5,
+      },
+    })),
+    columnGap: 5,
+    margin: [0, 0, 0, 8],
+  };
+}
 
 // --------------------------------------------------------------- registro
 
@@ -102,43 +186,42 @@ const TARJETAS: [string, keyof Totales][] = [
   ['Subsecuente', 'subsecuente'],
 ];
 
-export function htmlRegistroMensual(datos: RegistroMensual, e: Encabezado): string {
-  const cuerpo = datos.meses
-    .map(({ mes, totales, filas }, i) => {
-      const tarjetas = TARJETAS.map(
-        ([t, campo]) => `<div class="tarjeta">${h(t)}<b>${totales[campo]}</b></div>`,
-      ).join('');
-      const filasHtml = filas.length
-        ? filas
-            .map(
-              (
-                f,
-              ) => `<tr><td>${fechaCorta(f.fecha)}</td><td>${h(f.paciente)}</td><td>${h(f.tipoEvento)}</td>
-<td>${h(f.cedula)}</td><td>${h(f.cargo)}</td><td>${h(f.cie10)}</td><td>${h(f.tipoAtencion)}</td>
-<td>${h(f.medicamentos)}</td><td style="min-width:70px"></td><td>${h(f.observaciones)}</td></tr>`,
-            )
-            .join('')
-        : '<tr><td colspan="10" class="vacio">Sin atenciones en el período</td></tr>';
-      return `<section class="${i > 0 ? 'salto' : ''}"><h2>${h(NOMBRES_MES[mes - 1])} ${datos.anio}</h2>
-<div class="tarjetas">${tarjetas}</div>
-${tabla(
-  [
-    'Fecha de atención',
-    'Nombre del paciente',
-    'Tipo de evento',
-    'Cédula',
-    'Cargo/Puesto',
-    'Código CIE-10',
-    'Tipo de atención',
-    'Medicamento usado/dosificación',
-    'Firma/Conformidad',
-    'Observaciones/indicaciones',
-  ],
-  filasHtml,
-)}</section>`;
-    })
-    .join('');
-  return documento(e, cuerpo);
+export function pdfRegistroMensual(datos: RegistroMensual, e: Encabezado): Content {
+  const ancho = ANCHO_UTIL.horizontal;
+  const cuerpo = datos.meses.flatMap(({ mes, totales, filas }, i): Content[] => [
+    seccion(`${NOMBRES_MES[mes - 1]} ${datos.anio}`, ancho, i > 0),
+    tarjetas(TARJETAS.map(([t, campo]) => [t, totales[campo]])),
+    tabla(
+      [
+        'Fecha de atención',
+        'Nombre del paciente',
+        'Tipo de evento',
+        'Cédula',
+        'Cargo/Puesto',
+        'Código CIE-10',
+        'Tipo de atención',
+        'Medicamento usado/dosificación',
+        'Firma/Conformidad',
+        'Observaciones/indicaciones',
+      ],
+      filas.length
+        ? filas.map((f) => [
+            fechaCorta(f.fecha),
+            f.paciente,
+            f.tipoEvento,
+            f.cedula,
+            f.cargo,
+            f.cie10,
+            f.tipoAtencion,
+            f.medicamentos,
+            '',
+            f.observaciones,
+          ])
+        : [vacio(10)],
+      [44, '*', 50, 42, '*', 36, 46, '*', 52, '*'],
+    ),
+  ]);
+  return documento(e, true, cuerpo);
 }
 
 // ------------------------------------------------------------- consolidado
@@ -153,98 +236,143 @@ const COLUMNAS: [string, keyof Totales][] = [
   ['Subsecuente', 'subsecuente'],
 ];
 
-export function htmlConsolidadoAnual(datos: ConsolidadoAnual, e: Encabezado): string {
-  const fila = (nombre: string, t: Totales, clase = '') =>
-    `<tr class="${clase}"><td>${h(nombre)}</td>${COLUMNAS.map(([, c]) => `<td class="n">${t[c]}</td>`).join('')}</tr>`;
-  const filas =
-    datos.meses.map((m) => fila(NOMBRES_MES[m.mes - 1]!, m)).join('') +
-    fila('TOTAL', datos.totales, 'total');
-  return documento(e, tabla(['Mes', ...COLUMNAS.map(([t]) => t)], filas));
+export function pdfConsolidadoAnual(datos: ConsolidadoAnual, e: Encabezado): Content {
+  const fila = (nombre: string, t: Totales): (string | ContentText)[] => [
+    nombre,
+    ...COLUMNAS.map(([, c]) => n(t[c])),
+  ];
+  return documento(e, false, [
+    tabla(
+      ['Mes', ...COLUMNAS.map(([t]) => t)],
+      [
+        ...datos.meses.map((m) => fila(NOMBRES_MES[m.mes - 1]!, m)),
+        total(fila('TOTAL', datos.totales)),
+      ],
+    ),
+  ]);
 }
 
 // -------------------------------------------------------------- trimestral
 
-export function htmlInformeTrimestral(datos: InformeTrimestral, e: Encabezado): string {
-  const cuerpo = datos.trimestres
-    .map((t) => {
-      const [m1, m2, m3] = t.meses.map((m) => NOMBRES_MES[m - 1]!);
-      const filas = t.filas
-        .map(
-          (f) => `<tr class="${f.indicador === 'total_atenciones' ? 'total' : ''}">
-<td>${h(NOMBRES_INDICADOR_SST[f.indicador])}</td>${f.valores.map((v) => `<td class="n">${v}</td>`).join('')}
-<td class="n">${f.total}</td><td class="n">${textoPorcentaje(f.porcentaje)}</td>
-<td>${h(f.meta ?? '—')}</td>${celdaCumple(f.cumple)}</tr>`,
-        )
-        .join('');
-      return `<h2>Trimestre ${t.trimestre} (${h(m1)} – ${h(m3)} ${datos.anio})</h2>${tabla(
+export function pdfInformeTrimestral(datos: InformeTrimestral, e: Encabezado): Content {
+  const ancho = ANCHO_UTIL.horizontal;
+  const cuerpo = datos.trimestres.flatMap((t): Content[] => {
+    const [m1, m2, m3] = t.meses.map((m) => NOMBRES_MES[m - 1]!);
+    const filas = t.filas.map((f): Celda[] => {
+      const celdas: (string | ContentText)[] = [
+        NOMBRES_INDICADOR_SST[f.indicador],
+        ...f.valores.map(n),
+        n(f.total),
+        n(textoPorcentaje(f.porcentaje)),
+        f.meta ?? '—',
+        celdaCumple(f.cumple),
+      ];
+      return f.indicador === 'total_atenciones' ? total(celdas) : celdas;
+    });
+    return [
+      seccion(`Trimestre ${t.trimestre} (${m1} – ${m3} ${datos.anio})`, ancho),
+      tabla(
         ['Indicador', m1!, m2!, m3!, 'Total trimestre', '% del total', 'Meta SST', 'Cumple'],
         filas,
-      )}`;
-    })
-    .join('');
-  return documento(e, cuerpo);
+        ['*', 55, 55, 55, 60, 60, '*', 40],
+      ),
+    ];
+  });
+  return documento(e, true, cuerpo);
 }
 
 // --------------------------------------------------------------- morbilidad
 
-export function htmlMorbilidad(datos: Morbilidad, e: Encabezado): string {
-  const filas = datos.filas.length
-    ? datos.filas
-        .map(
-          (
-            f,
-            i,
-          ) => `<tr><td class="n">${i + 1}</td><td>${h(f.codigo)}</td><td>${h(f.descripcion)}</td>
-<td class="n">${f.casos}</td><td class="n">${textoPorcentaje(f.porcentaje)}</td></tr>`,
-        )
-        .join('')
-    : '<tr><td colspan="5" class="vacio">Sin atenciones en el período</td></tr>';
-  const total = `<tr class="total"><td></td><td></td><td>TOTAL ATENCIONES PRIMERAS</td><td class="n">${datos.totalPrimeras}</td><td></td></tr>`;
-  return documento(
-    e,
-    tabla(['N°', 'Código CIE-10', 'Descripción', 'Total casos', '% del total'], filas + total),
-  );
+export function pdfMorbilidad(datos: Morbilidad, e: Encabezado): Content {
+  const filas: Celda[][] = datos.filas.length
+    ? datos.filas.map((f, i) => [
+        n(i + 1),
+        f.codigo,
+        f.descripcion,
+        n(f.casos),
+        n(textoPorcentaje(f.porcentaje)),
+      ])
+    : [vacio(5)];
+  return documento(e, false, [
+    tabla(
+      ['N°', 'Código CIE-10', 'Descripción', 'Total casos', '% del total'],
+      [...filas, total(['', '', 'TOTAL ATENCIONES PRIMERAS', n(datos.totalPrimeras), ''])],
+      [20, 55, '*', 50, 50],
+    ),
+  ]);
 }
 
 // ----------------------------------------------------------------- gestión
 
 /** Estadísticas de gestión: cada gráfico de la pantalla como tabla con barra de proporción. */
-export function htmlGestion(datos: Gestion, e: Encabezado): string {
-  const porcentaje = (n: number) => (datos.total ? (n / datos.total) * 100 : null);
-  const seccion = (
+export function pdfGestion(datos: Gestion, e: Encabezado): Content {
+  const ancho = ANCHO_UTIL.vertical;
+  const mitad = (ancho - 16) / 2;
+  const porcentaje = (valor: number) => (datos.total ? (valor / datos.total) * 100 : null);
+
+  /** Sección con tabla; `anchoTotal` es el ancho disponible (la barra ocupa una columna). */
+  const conBarras = (
     titulo: string,
     encabezado: string,
     lista: { nombre: string; total: number }[],
-  ) => {
+    anchoTotal: number,
+  ): ContentStack => {
+    const anchoBarra = Math.round(anchoTotal * 0.3);
     const maximo = Math.max(1, ...lista.map((x) => x.total));
-    const filas = lista.length
-      ? lista
-          .map(
-            (x) => `<tr><td>${h(x.nombre)}</td><td class="n">${x.total}</td>
-<td class="n">${textoPorcentaje(porcentaje(x.total))}</td>
-<td style="width:30%"><div class="barra"><span style="width:${(x.total / maximo) * 100}%"></span></div></td></tr>`,
-          )
-          .join('')
-      : '<tr><td colspan="4" class="vacio">Sin atenciones en el período</td></tr>';
-    return `<section><h2>${h(titulo)}</h2>${tabla([encabezado, 'Atenciones', '% del total', ''], filas)}</section>`;
+    const barra = (valor: number): Celda => ({
+      canvas: [
+        {
+          type: 'rect',
+          x: 0,
+          y: 1,
+          w: Math.max(0.5, ((anchoBarra - 8) * valor) / maximo),
+          h: 6,
+          color: COLOR.rojo,
+        },
+      ],
+    });
+    return {
+      stack: [
+        seccion(titulo, anchoTotal),
+        tabla(
+          [encabezado, 'Atenciones', '% del total', ''],
+          lista.length
+            ? lista.map((x) => [
+                x.nombre,
+                n(x.total),
+                n(textoPorcentaje(porcentaje(x.total))),
+                barra(x.total),
+              ])
+            : [vacio(4)],
+          ['*', 42, 42, anchoBarra],
+        ),
+      ],
+    };
   };
-  const top = datos.topCie10.length
-    ? datos.topCie10
-        .map(
-          (c, i) =>
-            `<tr><td class="n">${i + 1}</td><td>${h(c.codigo)}</td><td>${h(c.descripcion)}</td><td class="n">${c.casos}</td></tr>`,
-        )
-        .join('')
-    : '<tr><td colspan="4" class="vacio">Sin atenciones en el período</td></tr>';
 
-  return documento(
-    e,
-    `<div class="tarjetas"><div class="tarjeta">Total de atenciones<b>${datos.total}</b></div></div>
-<div class="columnas">${seccion('POR TIPO DE EVENTO', 'Tipo de evento', datos.porTipoEvento)}
-${seccion('POR TIPO DE ATENCIÓN', 'Tipo de atención', datos.porTipoAtencion)}</div>
-${seccion('ATENCIONES POR MES', 'Mes', datos.porMes)}
-<section><h2>TOP 5 DIAGNÓSTICOS CIE-10 (ATENCIONES PRIMERAS)</h2>${tabla(['N°', 'Código', 'Descripción', 'Casos'], top)}</section>
-${seccion('POR BASE', 'Base', datos.porBase)}
-${seccion('POR CARGO', 'Cargo', datos.porCargo)}`,
-  );
+  const top: Celda[][] = datos.topCie10.length
+    ? datos.topCie10.map((c, i) => [n(i + 1), c.codigo, c.descripcion, n(c.casos)])
+    : [vacio(4)];
+
+  return documento(e, false, [
+    tarjetas([['Total de atenciones', datos.total]]),
+    {
+      columns: [
+        {
+          width: '*',
+          ...conBarras('POR TIPO DE EVENTO', 'Tipo de evento', datos.porTipoEvento, mitad),
+        },
+        {
+          width: '*',
+          ...conBarras('POR TIPO DE ATENCIÓN', 'Tipo de atención', datos.porTipoAtencion, mitad),
+        },
+      ],
+      columnGap: 16,
+    },
+    conBarras('ATENCIONES POR MES', 'Mes', datos.porMes, ancho),
+    seccion('TOP 5 DIAGNÓSTICOS CIE-10 (ATENCIONES PRIMERAS)', ancho),
+    tabla(['N°', 'Código', 'Descripción', 'Casos'], top, [20, 50, '*', 40]),
+    conBarras('POR BASE', 'Base', datos.porBase, ancho),
+    conBarras('POR CARGO', 'Cargo', datos.porCargo, ancho),
+  ]);
 }

@@ -42,13 +42,6 @@ export const entornoSchema = z.object({
    * el mismo dominio (despliegue en cPanel con una sola aplicación Node.js).
    */
   WEB_DIR: z.string().min(1).optional(),
-  /** Chrome/Chromium para los PDF; si no se indica, se busca en las rutas habituales. */
-  PUPPETEER_EXECUTABLE_PATH: z.string().min(1).optional(),
-  /** true en contenedores o CI donde el sandbox de Chrome no puede iniciarse. */
-  PDF_SIN_SANDBOX: z
-    .enum(['true', 'false'], { error: 'debe ser true o false' })
-    .default('false')
-    .transform((v) => v === 'true'),
 
   /** Servidor SMTP para enviar la receta y el certificado; sin él, el envío responde 503. */
   SMTP_HOST: z.string().min(1).optional(),

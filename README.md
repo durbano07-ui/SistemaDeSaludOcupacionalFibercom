@@ -252,8 +252,8 @@ agregadas en SQL.
 - Fechas: los reportes agrupan por día/mes/trimestre de Ecuador con un desplazamiento FIJO de
   −5 h (`DATE_SUB(fecha, INTERVAL 5 HOUR)`), sin `CONVERT_TZ`.
 - Morbilidad: solo atenciones primeras, por diagnóstico principal.
-- PDF: `PdfService` (Puppeteer) usa Chrome/Chromium del sistema. Si no está en una ruta habitual,
-  defina `PUPPETEER_EXECUTABLE_PATH`; en Docker o CI sin sandbox, `PDF_SIN_SANDBOX=true`.
+- PDF: `PdfService` usa pdfmake (JavaScript puro, sin Chrome) con la letra Roboto que trae el
+  paquete. Cada plantilla arma la definición del documento con las piezas de `common/pdf/bloques.ts`.
 - Estadísticas del administrador: el **tiempo de respuesta se guarda en memoria** (últimas 24 h)
   y se pierde si se reinicia la API. Usuarios activos y módulos se consultan en el momento.
 
@@ -322,10 +322,8 @@ Con la variable `WEB_DIR` (que `app.cjs` apunta a `public/`), la API sirve la we
 Restricciones del hosting:
 
 - **Node.js 20:** es la versión más alta del cPanel actual. La API funciona en 20.19 o superior.
-  Por eso `argon2` está fijado en 0.44, porque 0.45 se cae al cargar en Node 20.
-- **PDF:** necesitan Chrome en el servidor. En un hosting compartido normalmente no hay, así que
-  el envío por correo y el «Exportar PDF» de los reportes responden 503. La receta y el certificado
-  se siguen imprimiendo o guardando en PDF desde el navegador.
+- **GLIBC antigua:** nada puede depender de binarios nativos compilados para sistemas recientes.
+  Por eso las contraseñas usan `hash-wasm` y los PDF se generan con pdfmake, sin Chrome.
 - **Base de datos:** la estructura se actualiza importando en phpMyAdmin el SQL con los scripts
   `bd/` que falten.
 - **Google:** el subdominio tiene que agregarse como origen autorizado del cliente OAuth.
