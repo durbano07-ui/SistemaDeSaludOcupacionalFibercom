@@ -2,7 +2,7 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { renderizarEn, USUARIO_ADMIN, USUARIO_MEDICO } from './test/renderizar';
+import { problema, renderizarEn, USUARIO_ADMIN, USUARIO_MEDICO } from './test/renderizar';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -95,13 +95,17 @@ describe('Layout de administrador', () => {
     expect(screen.getByRole('button', { name: 'Perfil' })).toBeInTheDocument();
   });
 
-  it('el perfil muestra el nombre y el rol reales y "Cerrar sesión" vuelve a /login', async () => {
+  it('el perfil muestra el nombre y el rol reales; "Cerrar sesión", al lado, vuelve a /login', async () => {
     const usuario = userEvent.setup();
     const { router, fetchSimulado } = renderizarEn('/admin', { usuario: USUARIO_ADMIN });
 
     await usuario.click(await screen.findByRole('button', { name: 'Perfil' }));
     expect(screen.getByText('Andrea Sofía Prueba Administradora')).toBeInTheDocument();
     expect(screen.getByText('Administrador')).toBeInTheDocument();
+    // "Cerrar sesión" ya no está dentro del panel: es un botón del encabezado
+    const panel = screen.getByLabelText('Perfil del usuario');
+    expect(within(panel).queryByRole('button', { name: 'Cerrar sesión' })).not.toBeInTheDocument();
+    expect(within(panel).getByRole('button', { name: 'Cambiar contraseña' })).toBeInTheDocument();
 
     await usuario.click(screen.getByRole('button', { name: 'Cerrar sesión' }));
 
@@ -111,6 +115,57 @@ describe('Layout de administrador', () => {
       '/api/v1/auth/logout',
       expect.objectContaining({ method: 'POST' }),
     );
+  });
+
+  it('desde el perfil cambia su contraseña: valida, muestra el error de la API y avisa', async () => {
+    const usuario = userEvent.setup();
+    const enviados: unknown[] = [];
+    renderizarEn('/admin', {
+      usuario: USUARIO_ADMIN,
+      respuestas: {
+        'POST /api/v1/auth/contrasena': (init?: RequestInit) => {
+          enviados.push(JSON.parse(String(init?.body)));
+          return enviados.length === 1
+            ? problema(400, 'La contraseña actual no es correcta', {
+                errores: [{ campo: 'actual', mensaje: 'La contraseña actual no es correcta' }],
+              })
+            : new Response(null, { status: 204 });
+        },
+      },
+    });
+
+    await usuario.click(await screen.findByRole('button', { name: 'Perfil' }));
+    await usuario.click(screen.getByRole('button', { name: 'Cambiar contraseña' }));
+    const modal = await screen.findByRole('dialog', { name: 'Cambiar contraseña' });
+
+    await usuario.type(within(modal).getByLabelText('Contraseña actual'), 'Vieja clave 2025');
+    await usuario.type(within(modal).getByLabelText('Nueva contraseña'), 'Nueva clave 2026');
+    await usuario.type(within(modal).getByLabelText('Repite la nueva contraseña'), 'Otra 2026xx');
+    await usuario.click(within(modal).getByRole('button', { name: 'Cambiar contraseña' }));
+    expect(await within(modal).findByText('Las contraseñas no coinciden')).toBeInTheDocument();
+    expect(enviados).toHaveLength(0);
+
+    const confirmacion = within(modal).getByLabelText('Repite la nueva contraseña');
+    await usuario.clear(confirmacion);
+    await usuario.type(confirmacion, 'Nueva clave 2026');
+    await usuario.click(within(modal).getByRole('button', { name: 'Cambiar contraseña' }));
+    expect(
+      await within(modal).findByText('La contraseña actual no es correcta'),
+    ).toBeInTheDocument();
+
+    const actual = within(modal).getByLabelText('Contraseña actual');
+    await usuario.clear(actual);
+    await usuario.type(actual, 'Vieja clave 2026');
+    await usuario.click(within(modal).getByRole('button', { name: 'Cambiar contraseña' }));
+
+    expect(
+      await screen.findByText('Contraseña cambiada. Se cerraron tus sesiones en otros equipos.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Cambiar contraseña' })).not.toBeInTheDocument();
+    expect(enviados).toEqual([
+      { actual: 'Vieja clave 2025', nueva: 'Nueva clave 2026' },
+      { actual: 'Vieja clave 2026', nueva: 'Nueva clave 2026' },
+    ]);
   });
 });
 
@@ -123,7 +178,7 @@ describe('Pantalla del médico', () => {
     expect(screen.getByText('No se ha seleccionado ningún paciente')).toBeInTheDocument();
     // Sin paciente seleccionado no hay pestañas
     expect(screen.queryByRole('tab', { name: 'Atenciones' })).not.toBeInTheDocument();
-    for (const accion of ['Otras funciones', 'Configuración', 'Perfil', 'Salir']) {
+    for (const accion of ['Otras funciones', 'Configuración', 'Perfil', 'Cerrar sesión']) {
       expect(screen.getByRole('button', { name: accion })).toBeInTheDocument();
     }
   });
@@ -174,7 +229,7 @@ describe('Pantalla del médico', () => {
     const usuario = userEvent.setup();
     const { router, fetchSimulado } = renderizarEn('/medico', { usuario: USUARIO_MEDICO });
 
-    await usuario.click(await screen.findByRole('button', { name: 'Salir' }));
+    await usuario.click(await screen.findByRole('button', { name: 'Cerrar sesión' }));
 
     expect(await screen.findByRole('heading', { name: 'Iniciar sesión' })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/login');

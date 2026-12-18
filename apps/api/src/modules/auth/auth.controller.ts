@@ -22,6 +22,8 @@ import {
 } from '@nestjs/swagger';
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import {
+  type CambioContrasenaPropia,
+  cambioContrasenaPropiaSchema,
   type DatosLogin,
   type DatosLoginGoogle,
   loginGoogleSchema,
@@ -126,6 +128,21 @@ export class AuthController {
       tokenBearer(peticion.headers.authorization),
     );
     this.borrarCookie(respuesta);
+  }
+
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ login: { limit: 10, ttl: 60_000 } })
+  @Post('contrasena')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Cambia la contraseña de quien inició sesión (pide la actual)' })
+  @ApiBody({ schema: esquemaOpenApi(cambioContrasenaPropiaSchema, 'input') })
+  @ApiNoContentResponse({ description: 'Contraseña cambiada; sus otras sesiones se cerraron.' })
+  cambiarContrasena(
+    @Body(new ZodValidationPipe(cambioContrasenaPropiaSchema)) datos: CambioContrasenaPropia,
+    @UsuarioActual() usuario: UsuarioPeticion,
+  ): Promise<void> {
+    return this.authService.cambiarContrasena(usuario, datos);
   }
 
   @Get('perfil')

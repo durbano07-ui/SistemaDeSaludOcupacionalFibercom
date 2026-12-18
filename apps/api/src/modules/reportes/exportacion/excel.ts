@@ -3,7 +3,7 @@ import {
   type Gestion,
   type InformeTrimestral,
   type Morbilidad,
-  NOMBRES_INDICADOR_SST,
+  NOMBRES_FILA_TRIMESTRAL,
   NOMBRES_MES,
   type RegistroMensual,
   type Totales,
@@ -167,6 +167,8 @@ const COLUMNAS_TOTALES: [string, keyof Totales][] = [
   ['Enfermedad profesional', 'enfermedadProfesional'],
   ['Incidentes', 'incidentes'],
   ['Accidentes', 'accidentes'],
+  ['Grupos prioritarios', 'gruposPrioritarios'],
+  ['Grupos vulnerables', 'gruposVulnerables'],
   ['Primera vez', 'primera'],
   ['Subsecuente', 'subsecuente'],
 ];
@@ -176,14 +178,22 @@ export async function excelConsolidadoAnual(
   e: Encabezado,
 ): Promise<Buffer> {
   const libro = nuevoLibro();
-  const hoja = libro.addWorksheet(`Consolidado ${datos.anio}`);
-  cabecera(hoja, e, 8);
+  const hoja = libro.addWorksheet(`Consolidado ${datos.anio}`, {
+    pageSetup: {
+      orientation: 'landscape',
+      paperSize: 9,
+      fitToPage: true,
+      fitToWidth: 1,
+      fitToHeight: 0,
+    },
+  });
+  cabecera(hoja, e, COLUMNAS_TOTALES.length + 1);
   filaEncabezados(hoja, ['Mes', ...COLUMNAS_TOTALES.map(([titulo]) => titulo)]);
   for (const m of datos.meses) {
     filaDatos(hoja, [NOMBRES_MES[m.mes - 1]!, ...COLUMNAS_TOTALES.map(([, campo]) => m[campo])]);
   }
   filaDatos(hoja, ['TOTAL', ...COLUMNAS_TOTALES.map(([, campo]) => datos.totales[campo])], true);
-  anchos(hoja, [16, 16, 18, 22, 13, 13, 13, 13]);
+  anchos(hoja, [16, 16, 18, 22, 13, 13, 18, 18, 13, 13]);
   pie(hoja, e);
   return aBuffer(libro);
 }
@@ -224,7 +234,7 @@ export async function excelInformeTrimestral(
       const r = filaDatos(
         hoja,
         [
-          NOMBRES_INDICADOR_SST[fila.indicador],
+          NOMBRES_FILA_TRIMESTRAL[fila.indicador],
           ...fila.valores,
           fila.total,
           fila.porcentaje === null ? '—' : fila.porcentaje / 100,

@@ -11,6 +11,7 @@
 //   dist/            la API compilada, con @smo/shared incluido en dist/_shared
 //   public/          la web compilada (la API la sirve con WEB_DIR)
 //   assets/          archivos que la API lee (logo de los PDF)
+//   firmas/          firma y sello de los médicos (privado; solo si existen en este equipo)
 //   .env.ejemplo     variables que hay que completar y renombrar a .env
 //   LEEME.txt        pasos para publicarlo
 import { execFileSync } from 'node:child_process';
@@ -64,6 +65,10 @@ cpSync(join(RAIZ, 'packages/shared/dist'), join(APP, 'dist/_shared'), {
 cpSync(join(RAIZ, 'apps/web/dist'), join(APP, 'public'), { recursive: true });
 // Archivos que la API lee al iniciar (el logo de los PDF), en la misma ruta relativa que en apps/api
 cpSync(join(RAIZ, 'apps/api/assets'), join(APP, 'assets'), { recursive: true });
+
+// Firma y sello de los médicos: no están en Git; se incluyen si existen en este equipo
+const firmas = join(RAIZ, 'apps/api/firmas');
+if (existsSync(firmas)) cpSync(firmas, join(APP, 'firmas'), { recursive: true });
 
 // @smo/shared es un paquete del monorepo que npm no puede instalar: se reemplaza por una ruta
 // relativa a dist/_shared/index.js en cada archivo de la API que lo importa.

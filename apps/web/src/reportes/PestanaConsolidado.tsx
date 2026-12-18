@@ -11,6 +11,8 @@ const COLUMNAS: [string, keyof Totales][] = [
   ['Enfermedad profesional', 'enfermedadProfesional'],
   ['Incidentes', 'incidentes'],
   ['Accidentes', 'accidentes'],
+  ['Grupos prioritarios', 'gruposPrioritarios'],
+  ['Grupos vulnerables', 'gruposVulnerables'],
   ['Primera vez', 'primera'],
   ['Subsecuente', 'subsecuente'],
 ];
@@ -20,6 +22,8 @@ const SERIES: [string, keyof Totales][] = [
   ['Enfermedad profesional', 'enfermedadProfesional'],
   ['Accidente de trabajo', 'accidentes'],
   ['Incidente de trabajo', 'incidentes'],
+  ['Grupos prioritarios', 'gruposPrioritarios'],
+  ['Grupos vulnerables', 'gruposVulnerables'],
 ];
 
 /** Consolidado anual: 12 meses + totales y barras apiladas por tipo de evento. */
@@ -35,7 +39,7 @@ export function PestanaConsolidado({ filtros }: { filtros: FiltrosAplicados }) {
         error={consulta.isError}
         vacio={!datos || datos.totales.total === 0}
         onReintentar={() => void consulta.refetch()}
-        columnas={8}
+        columnas={COLUMNAS.length + 1}
       >
         {datos && (
           <>

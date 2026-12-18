@@ -318,6 +318,9 @@ describe('Atenciones médicas (integración)', () => {
       apellidos: 'Clínico medico_ocupacional',
       cedula: '0200000040',
       codigoMedico: 'MSP-PRUEBA',
+      // Sin imágenes cargadas para su cédula
+      firma: null,
+      sello: null,
     });
     expect(detalle.paciente).toMatchObject({
       apellidos: 'Detalle Prueba',

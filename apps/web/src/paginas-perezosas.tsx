@@ -2,6 +2,7 @@ import { lazy } from 'react';
 
 // Pantallas que se cargan de forma perezosa (las de gráficos, junto con su librería, y las
 // del administrador, que el médico nunca abre).
+export const PantallaCapacitaciones = lazy(() => import('./capacitaciones/PantallaCapacitaciones'));
 export const PantallaReportes = lazy(() => import('./reportes/PantallaReportes'));
 export const PaginaEstadisticas = lazy(() => import('./admin/PaginaEstadisticas'));
 export const PaginaBases = lazy(() => import('./admin/PaginaBases'));

@@ -21,6 +21,7 @@ import {
   PaginaLogs,
   PaginaRendimiento,
   PaginaUsuarios,
+  PantallaCapacitaciones,
   PantallaReportes,
 } from './paginas-perezosas';
 
@@ -98,6 +99,14 @@ export const rutas: RouteObject[] = [
                       <PantallaReportes />
                     </Suspense>
                   </Permitido>
+                ),
+              },
+              {
+                path: 'capacitaciones',
+                element: (
+                  <Suspense fallback={<CargandoPagina />}>
+                    <PantallaCapacitaciones />
+                  </Suspense>
                 ),
               },
               // Enlaces anteriores (/medico/pacientes, /medico/reportes) llevan a la pantalla única

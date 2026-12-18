@@ -315,6 +315,71 @@ describe('Autenticación (integración)', () => {
     expect(fila).toMatchObject({ accion: 'login_fallido', idUsuario: null });
   });
 
+  it('cambia su propia contraseña: pide la actual y cierra solo sus otras sesiones', async () => {
+    const NUEVA = 'Nueva clave segura 2026';
+    const entrar = async () =>
+      respuestaLoginSchema.parse((await login('prueba_int_apoyo').expect(200)).body).accessToken;
+    const otroEquipo = await entrar();
+    const esteEquipo = await entrar();
+    const cambiar = (cuerpo: object) =>
+      http()
+        .post('/api/v1/auth/contrasena')
+        .set('Authorization', `Bearer ${esteEquipo}`)
+        .send(cuerpo);
+
+    await http()
+      .post('/api/v1/auth/contrasena')
+      .send({ actual: CONTRASENA, nueva: NUEVA })
+      .expect(401);
+    const incorrecta = await cambiar({ actual: 'No es la clave 1', nueva: NUEVA }).expect(400);
+    expect(incorrecta.body.errores).toEqual([
+      { campo: 'actual', mensaje: 'La contraseña actual no es correcta' },
+    ]);
+    await cambiar({ actual: CONTRASENA, nueva: 'corta1' }).expect(400);
+    await cambiar({ actual: CONTRASENA, nueva: CONTRASENA }).expect(400);
+
+    const desde = await ultimaAuditoria();
+    await cambiar({ actual: CONTRASENA, nueva: NUEVA }).expect(204);
+
+    // Este equipo sigue dentro; el otro quedó fuera
+    await http()
+      .get('/api/v1/auth/perfil')
+      .set('Authorization', `Bearer ${esteEquipo}`)
+      .expect(200);
+    await http()
+      .get('/api/v1/auth/perfil')
+      .set('Authorization', `Bearer ${otroEquipo}`)
+      .expect(401);
+    await login('prueba_int_apoyo').expect(401);
+    await login('prueba_int_apoyo', NUEVA).expect(200);
+
+    const auditoria = await auditoriaDesde(ids.prueba_int_apoyo!, desde);
+    expect(auditoria[0]).toMatchObject({
+      accion: 'actualizar',
+      descripcion: 'Cambiar su propia contraseña',
+    });
+    const fila = await prisma.auditoria.findFirst({ where: { idAuditoria: { gt: desde } } });
+    expect(
+      JSON.stringify([fila?.valorAnterior, fila?.valorNuevo, fila?.descripcion]),
+    ).not.toContain(NUEVA);
+  });
+
+  it('detrás del proxy local guarda la IP real del cliente (X-Forwarded-For)', async () => {
+    const respuesta = await http()
+      .post('/api/v1/auth/login')
+      .set('X-Forwarded-For', '203.0.113.7, 198.51.100.20')
+      .send({ usuario: 'prueba_int_apoyo', contrasena: CONTRASENA })
+      .expect(200);
+    const { accessToken } = respuestaLoginSchema.parse(respuesta.body);
+    const sesion = await prisma.sesion.findFirstOrThrow({
+      where: { idUsuario: ids.prueba_int_apoyo },
+      orderBy: { idSesion: 'desc' },
+    });
+    // La última IP de la cadena es la que añadió el proxy de confianza (la del cliente)
+    expect(sesion.ip).toBe('198.51.100.20');
+    expect(accessToken).toBeTruthy();
+  });
+
   it('la auditoría no guarda contraseñas ni tokens', async () => {
     const desde = await ultimaAuditoria();
     await login('prueba_int_medico').expect(200);

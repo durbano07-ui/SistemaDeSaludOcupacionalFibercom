@@ -19,8 +19,12 @@ export const COLORES_CATEGORIA: Record<string, string> = {
   'Enfermedad profesional': '#1D1D1B',
   'Accidente de trabajo': '#F3A600',
   'Incidente de trabajo': '#A8A8A8',
+  'Grupos prioritarios': '#862C19',
+  'Grupos vulnerables': '#E8A598',
   'Primera vez': '#C14130',
   Subsecuente: '#1D1D1B',
+  Casos: '#C14130',
+  Otros: '#A8A8A8',
 };
 
 /** Escala de colores para Carbon Charts: categorías conocidas y, si no, la paleta en orden. */

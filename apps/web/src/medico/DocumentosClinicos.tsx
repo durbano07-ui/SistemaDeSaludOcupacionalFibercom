@@ -2,6 +2,7 @@ import { ErrorFilled } from '@carbon/icons-react';
 import {
   type AtencionDetalle,
   CONTINGENCIA,
+  datosConsultorio,
   datosEmpresa,
   edadDetallada,
   EMPRESA,
@@ -14,6 +15,7 @@ import {
   numeroEnLetras,
   type ResumenPaciente,
 } from '@smo/shared';
+import type { ReactNode } from 'react';
 
 import { Logo } from '../componentes/Logo';
 import {
@@ -36,6 +38,28 @@ function FechaConLetras({ fecha }: { fecha: string }) {
     <>
       <strong>{formatearDia(fecha)}</strong> ({fechaEnLetras(fecha)})
     </>
+  );
+}
+
+/**
+ * Firma o sello del médico que emitió el documento, sobre su línea. Si no está cargado, queda el
+ * espacio para firmar a mano.
+ */
+function FirmaMedico({
+  imagen,
+  texto,
+  children,
+}: {
+  imagen: string | null;
+  texto: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="smo-doc-firma__persona">
+      <div className="smo-doc-firma__espacio">{imagen && <img src={imagen} alt={texto} />}</div>
+      <div className="smo-doc-firma__linea smo-doc-firma__linea--larga" />
+      {children}
+    </div>
   );
 }
 
@@ -188,16 +212,14 @@ export function Receta({ detalle }: { detalle: AtencionDetalle }) {
         </p>
       )}
 
-      <div className="smo-doc-firma">
-        <div className="smo-doc-firma__persona">
-          <div className="smo-doc-firma__linea" />
+      <div className="smo-doc-firma smo-doc-firma--medico">
+        <FirmaMedico imagen={detalle.medico.firma} texto="Firma y sello del médico">
           <span>Dr(a). {nombreMedico(detalle)}</span>
           <span>
             {ESPECIALIDAD}
             {detalle.medico.codigoMedico ? ` · Cód. ${detalle.medico.codigoMedico}` : ''}
           </span>
-        </div>
-        <FirmaNoDigital />
+        </FirmaMedico>
       </div>
 
       <footer className="smo-receta__pie">
@@ -207,7 +229,7 @@ export function Receta({ detalle }: { detalle: AtencionDetalle }) {
           desde su prescripción.
         </p>
         <p>
-          <strong>{datosEmpresa(p.base)}</strong> | Documento generado electrónicamente - Válido
+          <strong>{datosConsultorio(p.base)}</strong> | Documento generado electrónicamente - Válido
           como prescripción médica
         </p>
         <p className="smo-receta__conserve">
@@ -302,26 +324,23 @@ export function Certificado({ detalle }: { detalle: AtencionDetalle }) {
         convenga, bajo su responsabilidad.
       </p>
 
-      <div className="smo-doc-firma smo-certificado__firma">
-        <div className="smo-doc-firma__persona">
-          <div className="smo-doc-firma__linea" />
+      <div className="smo-doc-firma smo-doc-firma--medico smo-certificado__firma">
+        {/* El certificado se firma a mano: queda el espacio */}
+        <FirmaMedico imagen={null} texto="">
           <span>Dr(a). {nombreMedico(detalle)}</span>
           <span>{ESPECIALIDAD}</span>
-        </div>
-        <FirmaNoDigital />
-      </div>
-
-      <div className="smo-certificado__medico">
-        <div className="smo-doc-firma__linea smo-doc-firma__linea--larga" />
-        <strong>{nombreMedico(detalle).toUpperCase()}</strong>
-        <span>{ESPECIALIDAD}</span>
-        <span>CI: {detalle.medico.cedula}</span>
-        {detalle.medico.codigoMedico && <span>Código: {detalle.medico.codigoMedico}</span>}
+        </FirmaMedico>
+        <FirmaMedico imagen={detalle.medico.sello} texto="Sello del médico">
+          <strong>{nombreMedico(detalle).toUpperCase()}</strong>
+          <span>{ESPECIALIDAD}</span>
+          <span>CI: {detalle.medico.cedula}</span>
+          {detalle.medico.codigoMedico && <span>Código: {detalle.medico.codigoMedico}</span>}
+        </FirmaMedico>
       </div>
 
       <footer className="smo-certificado__pie">
         <p>
-          {datosEmpresa(p.base)} | <strong>Documento generado electrónicamente</strong>
+          {datosConsultorio(p.base)} | <strong>Documento generado electrónicamente</strong>
         </p>
         <p>
           Certificado N°: {c.codigo} | {formatearFechaHora(new Date()).slice(0, 16)}

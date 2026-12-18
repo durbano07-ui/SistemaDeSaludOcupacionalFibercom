@@ -11,6 +11,7 @@ import {
 } from '@smo/shared';
 
 import { deFechaSql, rangoDelMes } from '../../common/fechas.js';
+import { firmaDe } from '../../common/firmas.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 
@@ -183,7 +184,7 @@ export class ConsultasAtencionesService {
         numeroHistoria: p.historiaClinica?.numeroHistoria ?? null,
         correo: p.correo,
       },
-      medico: a.usuarioRegistra,
+      medico: { ...a.usuarioRegistra, ...(await firmaDe(a.usuarioRegistra.cedula)) },
       evolucion: {
         codigo: e?.codigo ?? '',
         motivo: e?.motivoConsulta ?? '',

@@ -30,7 +30,14 @@ const detalle: AtencionDetalle = {
     numeroHistoria: 'HC-000005',
     correo: null,
   },
-  medico: { nombres: 'Carlos', apellidos: 'Médico', cedula: '0200000016', codigoMedico: null },
+  medico: {
+    nombres: 'Carlos',
+    apellidos: 'Médico',
+    cedula: '0200000016',
+    codigoMedico: null,
+    firma: null,
+    sello: null,
+  },
   evolucion: {
     codigo: 'EVO-1',
     motivo: 'Dolor de garganta',
@@ -67,6 +74,19 @@ describe('Certificado', () => {
     expect(certificado).toHaveTextContent(
       'REPOSO MÉDICO de 2 (dos) días, desde el 26/11/2026 (veintiséis de noviembre de dos mil veintiséis) hasta el 27/11/2026 (veintisiete de noviembre de dos mil veintiséis), inclusive.',
     );
+  });
+
+  it('lleva el sello del médico y deja vacío el espacio de la firma (se firma a mano)', () => {
+    const { rerender } = render(<Certificado detalle={detalle} />);
+    expect(screen.queryByAltText('Sello del médico')).not.toBeInTheDocument();
+    const medico = {
+      ...detalle.medico,
+      firma: 'data:image/png;base64,AA==',
+      sello: 'data:image/png;base64,BB==',
+    };
+    rerender(<Certificado detalle={{ ...detalle, medico }} />);
+    expect(screen.getByAltText('Sello del médico')).toHaveAttribute('src', medico.sello);
+    expect(screen.queryByAltText('Firma y sello del médico')).not.toBeInTheDocument();
   });
 
   it('un día de reposo se escribe "1 (un) día"', () => {

@@ -8,7 +8,7 @@ import {
   TableHeader,
   TableRow,
 } from '@carbon/react';
-import { NOMBRES_INDICADOR_SST, NOMBRES_MES } from '@smo/shared';
+import { NOMBRES_FILA_TRIMESTRAL, NOMBRES_MES } from '@smo/shared';
 import { useState } from 'react';
 
 import { type FiltrosAplicados, useInformeTrimestral } from '../lib/consultas-reportes';
@@ -76,7 +76,7 @@ export function PestanaTrimestral({ filtros }: { filtros: FiltrosAplicados }) {
                           f.indicador === 'total_atenciones' ? 'smo-fila-total' : undefined
                         }
                       >
-                        <TableCell>{NOMBRES_INDICADOR_SST[f.indicador]}</TableCell>
+                        <TableCell>{NOMBRES_FILA_TRIMESTRAL[f.indicador]}</TableCell>
                         {f.valores.map((v, i) => (
                           <TableCell key={i} className="smo-numero">
                             {v}
