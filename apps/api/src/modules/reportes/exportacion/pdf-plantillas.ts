@@ -3,7 +3,7 @@ import {
   type Gestion,
   type InformeTrimestral,
   type Morbilidad,
-  NOMBRES_INDICADOR_SST,
+  NOMBRES_FILA_TRIMESTRAL,
   NOMBRES_MES,
   type RegistroMensual,
   type Totales,
@@ -16,6 +16,7 @@ import {
   conLineaSuperior,
   dato,
   firma,
+  firmasMedico,
   linea,
   rejilla,
 } from '../../../common/pdf/bloques.js';
@@ -28,6 +29,7 @@ import type {
   TableCell,
 } from '../../../common/pdf/tipos.js';
 import { EMPRESA, type Encabezado, fechaCorta, SUBTITULO, textoPorcentaje } from './comun.js';
+import { graficosMorbilidad } from './graficos-morbilidad.js';
 
 // Reportes en PDF (pdfmake) con el formato de los documentos FIBERCOM: logo y fecha de emisión,
 // título espaciado, subtítulo con línea roja, datos en un bloque con borde rojo, firma y pie con
@@ -35,6 +37,23 @@ import { EMPRESA, type Encabezado, fechaCorta, SUBTITULO, textoPorcentaje } from
 
 /** Letra base de los reportes, en puntos (10 px). */
 export const TAMANO_REPORTE = 7.5;
+
+/** Firma a la izquierda y sello a la derecha; sin imágenes, línea y «no firmado digitalmente». */
+function firmaReporte(e: Encabezado, ancho: number): Content {
+  const { firma: imagenFirma, sello } = e.firmas;
+  const lineas = [e.responsable, 'Medicina Ocupacional'];
+  if (!imagenFirma && !sello) return firma({ ancho, tamano: 6.75, lineas, margenSuperior: 27 });
+  return firmasMedico(
+    [
+      { imagen: imagenFirma, lineas },
+      {
+        imagen: sello,
+        lineas: [{ text: e.responsable.toUpperCase(), bold: true }, e.identificacion],
+      },
+    ],
+    6.75,
+  );
+}
 
 /** Contenido del reporte con la cabecera, los datos del reporte, la firma y el pie. */
 function documento(e: Encabezado, horizontal: boolean, cuerpo: Content[]): Content {
@@ -60,12 +79,7 @@ function documento(e: Encabezado, horizontal: boolean, cuerpo: Content[]): Conte
       TAMANO_REPORTE,
     ),
     ...cuerpo,
-    firma({
-      ancho,
-      tamano: 6.75,
-      lineas: [e.responsable, 'Medicina Ocupacional'],
-      margenSuperior: 27,
-    }),
+    firmaReporte(e, ancho),
     conLineaSuperior(ancho, {
       text: [
         { text: EMPRESA, bold: true },
@@ -232,6 +246,8 @@ const COLUMNAS: [string, keyof Totales][] = [
   ['Enfermedad profesional', 'enfermedadProfesional'],
   ['Incidentes', 'incidentes'],
   ['Accidentes', 'accidentes'],
+  ['Grupos prioritarios', 'gruposPrioritarios'],
+  ['Grupos vulnerables', 'gruposVulnerables'],
   ['Primera vez', 'primera'],
   ['Subsecuente', 'subsecuente'],
 ];
@@ -260,7 +276,7 @@ export function pdfInformeTrimestral(datos: InformeTrimestral, e: Encabezado): C
     const [m1, m2, m3] = t.meses.map((m) => NOMBRES_MES[m - 1]!);
     const filas = t.filas.map((f): Celda[] => {
       const celdas: (string | ContentText)[] = [
-        NOMBRES_INDICADOR_SST[f.indicador],
+        NOMBRES_FILA_TRIMESTRAL[f.indicador],
         ...f.valores.map(n),
         n(f.total),
         n(textoPorcentaje(f.porcentaje)),
@@ -269,13 +285,19 @@ export function pdfInformeTrimestral(datos: InformeTrimestral, e: Encabezado): C
       ];
       return f.indicador === 'total_atenciones' ? total(celdas) : celdas;
     });
+    // Cada trimestre entero en una hoja, sin partir la tabla
     return [
-      seccion(`Trimestre ${t.trimestre} (${m1} – ${m3} ${datos.anio})`, ancho),
-      tabla(
-        ['Indicador', m1!, m2!, m3!, 'Total trimestre', '% del total', 'Meta SST', 'Cumple'],
-        filas,
-        ['*', 55, 55, 55, 60, 60, '*', 40],
-      ),
+      {
+        unbreakable: true,
+        stack: [
+          seccion(`Trimestre ${t.trimestre} (${m1} – ${m3} ${datos.anio})`, ancho),
+          tabla(
+            ['Indicador', m1!, m2!, m3!, 'Total trimestre', '% del total', 'Meta SST', 'Cumple'],
+            filas,
+            ['*', 55, 55, 55, 60, 60, '*', 40],
+          ),
+        ],
+      },
     ];
   });
   return documento(e, true, cuerpo);
@@ -284,6 +306,21 @@ export function pdfInformeTrimestral(datos: InformeTrimestral, e: Encabezado): C
 // --------------------------------------------------------------- morbilidad
 
 export function pdfMorbilidad(datos: Morbilidad, e: Encabezado): Content {
+  const anchoBarra = 110;
+  /** Barra del % sobre el total (100 % = ancho completo), como en la pantalla. */
+  const barra = (porcentaje: number | null): Celda => ({
+    canvas: [
+      { type: 'rect', x: 0, y: 1, w: anchoBarra, h: 6, color: COLOR.borde },
+      {
+        type: 'rect',
+        x: 0,
+        y: 1,
+        w: Math.max(0.5, (anchoBarra * (porcentaje ?? 0)) / 100),
+        h: 6,
+        color: COLOR.rojo,
+      },
+    ],
+  });
   const filas: Celda[][] = datos.filas.length
     ? datos.filas.map((f, i) => [
         n(i + 1),
@@ -291,13 +328,15 @@ export function pdfMorbilidad(datos: Morbilidad, e: Encabezado): Content {
         f.descripcion,
         n(f.casos),
         n(textoPorcentaje(f.porcentaje)),
+        barra(f.porcentaje),
       ])
-    : [vacio(5)];
+    : [vacio(6)];
   return documento(e, false, [
+    ...graficosMorbilidad(datos, ANCHO_UTIL.vertical),
     tabla(
-      ['N°', 'Código CIE-10', 'Descripción', 'Total casos', '% del total'],
-      [...filas, total(['', '', 'TOTAL ATENCIONES PRIMERAS', n(datos.totalPrimeras), ''])],
-      [20, 55, '*', 50, 50],
+      ['N°', 'Código CIE-10', 'Descripción', 'Total casos', '% del total', ''],
+      [...filas, total(['', '', 'TOTAL ATENCIONES PRIMERAS', n(datos.totalPrimeras), '', ''])],
+      [20, 55, '*', 50, 50, anchoBarra],
     ),
   ]);
 }

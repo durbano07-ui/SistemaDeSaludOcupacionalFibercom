@@ -1,0 +1,311 @@
+@use '@carbon/react/scss/spacing' as *;
+@use '@carbon/react/scss/type' as *;
+@use 'tema';
+
+// Otras funciones → Capacitaciones.
+
+.smo-otras-funciones__item {
+  display: inline-flex;
+  align-items: center;
+  gap: $spacing-03;
+}
+
+.smo-capacitaciones {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-05;
+  padding: $spacing-06 $spacing-07 $spacing-07;
+
+  @media (width < 42rem) {
+    padding-inline: $spacing-05;
+  }
+
+  &__cabecera {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: $spacing-05;
+    margin-block-end: $spacing-05;
+  }
+
+  &__periodo {
+    display: flex;
+    gap: $spacing-04;
+
+    .cds--select {
+      min-inline-size: 9rem;
+    }
+  }
+
+  &__herramientas {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: $spacing-05;
+  }
+}
+
+.smo-formulario-capacitacion {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: $spacing-06 $spacing-05;
+
+  &__ancho {
+    grid-column: 1 / -1;
+  }
+
+  @media (width < 42rem) {
+    grid-template-columns: 1fr;
+  }
+}
+
+.smo-detalle-capacitacion {
+  display: grid;
+  gap: $spacing-05;
+
+  dt {
+    @include type-style('label-01');
+    color: var(--cds-text-secondary);
+  }
+
+  dd {
+    @include type-style('body-01');
+    overflow-wrap: anywhere;
+    white-space: pre-line;
+  }
+}
+
+// La función actual, marcada con la barra roja de FIBERCOM además del fondo
+.cds--switcher .cds--switcher__item-link--selected {
+  box-shadow: inset 3px 0 0 tema.$rojo;
+}
+
+// ------------------------------------------------------------ nueva capacitación (por pasos)
+.smo-modal-capacitacion {
+  &__pasos {
+    margin-block-end: $spacing-07;
+  }
+
+  .cds--modal-content {
+    // Los pasos con listas largas se desplazan dentro del modal
+    min-block-size: 24rem;
+  }
+}
+
+.smo-lista-capacitacion {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: $spacing-05;
+
+  > * {
+    align-self: stretch;
+  }
+
+  > .cds--btn {
+    align-self: flex-start;
+  }
+
+  &__item {
+    position: relative;
+    display: grid;
+    gap: $spacing-05;
+    padding: $spacing-05 $spacing-09 $spacing-05 $spacing-05;
+    border: 1px solid var(--cds-border-subtle);
+    border-inline-start: 3px solid tema.$rojo;
+    background-color: var(--cds-layer);
+  }
+
+  &__numero {
+    @include type-style('heading-compact-01');
+    display: inline-flex;
+    align-items: center;
+    gap: $spacing-03;
+    margin-block-end: $spacing-03;
+    float: inline-start; // la leyenda dentro del borde, no encima
+    inline-size: 100%;
+  }
+
+  &__quitar {
+    position: absolute;
+    inset-block-start: $spacing-03;
+    inset-inline-end: $spacing-03;
+  }
+
+  &__fila {
+    display: grid;
+    grid-template-columns: minmax(10rem, 1fr) 3fr;
+    gap: $spacing-05;
+
+    @media (width < 42rem) {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  &__agregar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+    gap: $spacing-05;
+
+    .cds--file__drop-container {
+      flex: 1 1 18rem;
+      block-size: auto;
+      min-block-size: 3rem;
+    }
+  }
+}
+
+.smo-matricula {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-04;
+
+  &__filtros {
+    display: grid;
+    grid-template-columns: 2fr 1fr 1fr;
+    gap: $spacing-04;
+
+    @media (width < 42rem) {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  &__barra {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: $spacing-04;
+  }
+
+  &__error {
+    @include type-style('helper-text-01');
+    color: var(--cds-text-error);
+  }
+
+  &__lista {
+    max-block-size: 22rem;
+    overflow-y: auto;
+    border: 1px solid var(--cds-border-subtle);
+
+    thead th {
+      position: sticky;
+      inset-block-start: 0;
+      z-index: 1;
+    }
+  }
+
+  &__casilla {
+    inline-size: 3rem;
+  }
+
+  &__nombre {
+    margin-inline-end: $spacing-03;
+  }
+
+  &__vacio {
+    padding: $spacing-05;
+  }
+}
+
+// Duración: horas y minutos lado a lado
+.smo-duracion {
+  &__campos {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: $spacing-03;
+  }
+}
+
+// Material y evaluación: un grupo por tema
+.smo-grupos-tema {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-06;
+}
+
+.smo-grupo-tema {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-04;
+  padding-block-start: $spacing-05;
+  border-block-start: 1px solid var(--cds-border-subtle-01);
+
+  &__titulo {
+    @include type-style('heading-compact-02');
+  }
+}
+
+// Error al cargar: centrado, con «Reintentar»
+.smo-estado-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: $spacing-03;
+  padding: $spacing-09 $spacing-05;
+  text-align: center;
+
+  &__icono {
+    fill: var(--cds-support-error);
+    margin-block-end: $spacing-03;
+  }
+
+  &__titulo {
+    @include type-style('heading-compact-02');
+  }
+
+  &__detalle {
+    @include type-style('body-01');
+    color: var(--cds-text-secondary);
+    margin-block-end: $spacing-05;
+  }
+}
+
+// Anexos fotográficos en la edición
+.smo-anexos {
+  display: grid;
+  gap: 0.75rem;
+
+  &__lista {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+    gap: 0.75rem;
+  }
+
+  &__foto {
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--cds-border-subtle-01);
+    background: var(--cds-layer-01);
+
+    img {
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      object-fit: cover;
+      display: block;
+    }
+  }
+
+  &__cargando {
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    height: auto;
+  }
+
+  &__pie {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding-left: 0.5rem;
+  }
+
+  &__nombre {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.75rem;
+  }
+}

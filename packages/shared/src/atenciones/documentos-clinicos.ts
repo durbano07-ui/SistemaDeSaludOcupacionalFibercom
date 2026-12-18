@@ -29,6 +29,9 @@ export const CONTINGENCIA: Record<TipoEvento, string> = {
   grupo_vulnerable: 'ENFERMEDAD GENERAL',
 };
 
+/** Pie de la receta y el certificado: "Consultorio de Medicina Ocupacional, Guaranda". */
+export const datosConsultorio = (base: string) => `${EMPRESA.area}, ${base}`;
+
 /** Datos de la empresa para el pie: solo los que estén registrados (RUC, dirección, teléfono). */
 export function datosEmpresa(base: string): string {
   return [

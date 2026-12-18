@@ -10,6 +10,7 @@ import { AuditoriaModule } from './modules/auditoria/auditoria.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { BaseDatosModule } from './modules/base-datos/base-datos.module.js';
 import { BasesModule } from './modules/bases/bases.module.js';
+import { CapacitacionesModule } from './modules/capacitaciones/capacitaciones.module.js';
 import { CatalogosModule } from './modules/catalogos/catalogos.module.js';
 import { DepartamentosModule } from './modules/departamentos/departamentos.module.js';
 import { EstadisticasModule } from './modules/estadisticas/estadisticas.module.js';
@@ -68,6 +69,7 @@ export class AppModule {
         DepartamentosModule,
         LogsModule,
         BaseDatosModule,
+        CapacitacionesModule,
       ],
       providers: [{ provide: ENTORNO, useValue: entorno }],
       exports: [ENTORNO],

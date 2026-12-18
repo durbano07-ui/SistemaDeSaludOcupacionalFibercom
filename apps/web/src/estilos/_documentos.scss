@@ -280,11 +280,32 @@ $gris-texto: #525252;
   margin-block-start: 2.5rem;
   break-inside: avoid;
 
+  // Receta (una columna centrada) y certificado (firma y sello con las líneas alineadas)
+  &--medico {
+    grid-template-columns: none;
+    grid-auto-columns: 1fr;
+    grid-auto-flow: column;
+    align-items: start;
+  }
+
   &__persona {
     display: flex;
     flex-direction: column;
     align-items: center;
     font-size: 0.75rem;
+  }
+
+  // Firma o sello escaneado (o espacio para firmar a mano), apoyado en la línea
+  &__espacio {
+    display: flex;
+    align-items: flex-end;
+    block-size: 80pt;
+    margin-block-end: 2pt;
+
+    img {
+      inline-size: 125pt;
+      block-size: auto;
+    }
   }
 
   &__linea {
@@ -375,22 +396,6 @@ $gris-texto: #525252;
     border-block-start: 1px solid var(--cds-border-subtle);
   }
 
-  &__medico {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 0.125rem;
-    margin-block-start: 1.5rem;
-
-    strong {
-      font-size: 1rem;
-    }
-
-    span {
-      color: $gris-texto;
-    }
-  }
-
   &__pie {
     padding-block-start: 0.75rem;
     border-block-start: 1px solid var(--cds-border-subtle);
@@ -472,9 +477,5 @@ $gris-texto: #525252;
 
   .smo-certificado__firma {
     padding-block-start: 1rem;
-  }
-
-  .smo-certificado__medico {
-    margin-block-start: 0.75rem;
   }
 }

@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   HttpException,
   HttpStatus,
@@ -8,7 +9,13 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import type { CodigoRol, DatosLogin, Perfil, RespuestaLogin } from '@smo/shared';
+import type {
+  CambioContrasenaPropia,
+  CodigoRol,
+  DatosLogin,
+  Perfil,
+  RespuestaLogin,
+} from '@smo/shared';
 import { OAuth2Client, type TokenPayload } from 'google-auth-library';
 
 import { contextoActual } from '../../common/contexto/contexto-peticion.js';
@@ -31,6 +38,7 @@ const MODULO = 'auth';
 export const MENSAJE_CREDENCIALES = 'Usuario o contraseña incorrectos';
 export const MENSAJE_CREDENCIALES_GOOGLE =
   'No hay un usuario activo con esa cuenta de Google. Consulta con el administrador.';
+export const MENSAJE_CONTRASENA_ACTUAL = 'La contraseña actual no es correcta';
 export const MENSAJE_SESION_INVALIDA =
   'La sesión no es válida o ya venció. Inicia sesión de nuevo.';
 
@@ -452,6 +460,52 @@ export class AuthService {
     const rol = rolDe(sesion.usuario);
     if (!rol) return null;
     return { idUsuario: sesion.idUsuario, idSesion, rol, permisos: permisosDe(sesion.usuario) };
+  }
+
+  // ------------------------------------------------------------ contraseña
+
+  /**
+   * Quien inició sesión cambia su contraseña: debe dar la actual. Se cierran sus otras sesiones
+   * (otro equipo o navegador), no la que está usando.
+   */
+  async cambiarContrasena(actual: UsuarioPeticion, datos: CambioContrasenaPropia): Promise<void> {
+    const usuario = await this.prisma.usuario.findUnique({
+      where: { idUsuario: actual.idUsuario },
+      select: { contrasenaHash: true },
+    });
+    const correcta = usuario?.contrasenaHash
+      ? await this.contrasenas.verificar(usuario.contrasenaHash, datos.actual)
+      : await this.contrasenas.verificarFicticio(datos.actual);
+    if (!correcta) {
+      throw new BadRequestException({
+        message: MENSAJE_CONTRASENA_ACTUAL,
+        errores: [{ campo: 'actual', mensaje: MENSAJE_CONTRASENA_ACTUAL }],
+      });
+    }
+
+    const contrasenaHash = await this.contrasenas.hash(datos.nueva);
+    const ahora = new Date();
+    await this.prisma.$transaction([
+      this.prisma.usuario.update({
+        where: { idUsuario: actual.idUsuario },
+        data: { contrasenaHash, intentosFallidos: 0, bloqueadoHasta: null },
+      }),
+      this.prisma.sesion.updateMany({
+        where: { idUsuario: actual.idUsuario, fin: null, idSesion: { not: actual.idSesion } },
+        data: { fin: ahora, motivoCierre: 'revocada', tokenRenovacionHash: null },
+      }),
+    ]);
+
+    // Nunca se guarda la contraseña: solo que se cambió
+    await this.auditoria.registrar({
+      accion: 'actualizar',
+      modulo: MODULO,
+      entidad: 'usuario',
+      idEntidad: actual.idUsuario,
+      idUsuario: actual.idUsuario,
+      idSesion: actual.idSesion,
+      descripcion: 'Cambiar su propia contraseña',
+    });
   }
 
   // ---------------------------------------------------------------- perfil

@@ -36,7 +36,14 @@ const detalle: AtencionDetalle = {
     numeroHistoria: 'HC-000005',
     correo: 'luis.chimbo@fibercom.ec',
   },
-  medico: { nombres: 'Carlos', apellidos: 'Médico', cedula: '0200000016', codigoMedico: null },
+  medico: {
+    nombres: 'Carlos',
+    apellidos: 'Médico',
+    cedula: '0200000016',
+    codigoMedico: null,
+    firma: null,
+    sello: null,
+  },
   evolucion: {
     codigo: 'EVO-1',
     motivo: 'Corte en la mano',
@@ -145,6 +152,30 @@ describe('pdfCertificado', () => {
     expect(t).toContain('REPOSO MÉDICO de 3 (tres) días');
     expect(t).toContain('los siguientes diagnósticos');
     expect(t).toContain('- FIEBRE, NO ESPECIFICADA R50.9');
+  });
+});
+
+describe('firma y sello del médico', () => {
+  const PNG = 'data:image/png;base64,FIRMA';
+  const SELLO = 'data:image/png;base64,SELLO';
+  const firmado = { ...detalle, medico: { ...detalle.medico, firma: PNG, sello: SELLO } };
+  const json = (d: { contenido: unknown }) => JSON.stringify(d.contenido);
+
+  it('la receta lleva la firma; el certificado, solo el sello (se firma a mano)', () => {
+    expect(json(pdfReceta(firmado, ahora))).toContain(PNG);
+    expect(json(pdfCertificado(firmado, ahora))).not.toContain(PNG);
+    expect(json(pdfCertificado(firmado, ahora))).toContain(SELLO);
+    expect(json(pdfReceta(detalle, ahora))).not.toContain(PNG);
+  });
+
+  it('el pie no lleva la empresa, "base" ni el recuadro de firma digital', () => {
+    for (const documento of [pdfReceta(firmado, ahora), pdfCertificado(firmado, ahora)]) {
+      const t = texto(documento);
+      expect(t).toContain('Consultorio de Medicina Ocupacional, Guaranda | Documento generado');
+      expect(t).not.toContain('FIBERCOM ECUADOR, Consultorio');
+      expect(t).not.toContain('no firmado digitalmente');
+    }
+    expect(texto(pdfReceta(firmado, ahora))).toContain('ART.19.-');
   });
 });
 

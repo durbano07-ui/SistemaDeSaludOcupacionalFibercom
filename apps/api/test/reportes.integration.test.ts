@@ -173,6 +173,8 @@ describe('Reportes (integración)', () => {
       enfermedadProfesional: 1,
       incidentes: 0,
       accidentes: 1,
+      gruposPrioritarios: 0,
+      gruposVulnerables: 0,
       primera: 4,
       subsecuente: 1,
     });
@@ -326,10 +328,23 @@ describe('Reportes (integración)', () => {
       'Enfermedad profesional',
       'Incidentes',
       'Accidentes',
+      'Grupos prioritarios',
+      'Grupos vulnerables',
       'Primera vez',
       'Subsecuente',
     ]);
-    expect(filas.find((f) => f[1] === 'TOTAL')!.slice(1)).toEqual(['TOTAL', 5, 3, 1, 0, 1, 4, 1]);
+    expect(filas.find((f) => f[1] === 'TOTAL')!.slice(1)).toEqual([
+      'TOTAL',
+      5,
+      3,
+      1,
+      0,
+      1,
+      0,
+      0,
+      4,
+      1,
+    ]);
     expect(hoja.getRow(5).getCell(1).font?.color?.argb).toBe('FFFFFFFF');
 
     // Registro sin mes: una hoja por mes

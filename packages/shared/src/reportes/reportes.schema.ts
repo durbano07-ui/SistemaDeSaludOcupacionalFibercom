@@ -65,6 +65,8 @@ export const totalesSchema = z.object({
   enfermedadProfesional: z.number().int(),
   incidentes: z.number().int(),
   accidentes: z.number().int(),
+  gruposPrioritarios: z.number().int(),
+  gruposVulnerables: z.number().int(),
   primera: z.number().int(),
   subsecuente: z.number().int(),
 });
@@ -117,6 +119,27 @@ export const NOMBRES_INDICADOR_SST: Record<IndicadorSst, string> = {
   accidente_trabajo: 'Accidentes de trabajo',
   incidente_trabajo: 'Incidentes de trabajo',
   total_atenciones: 'TOTAL ATENCIONES',
+};
+
+/**
+ * Filas del informe trimestral: los indicadores con meta y los grupos prioritarios y vulnerables,
+ * que solo se cuentan (la tabla meta_sst no tiene meta para ellos).
+ */
+export const FILAS_INFORME_TRIMESTRAL = [
+  'enfermedad_comun',
+  'enfermedad_profesional',
+  'accidente_trabajo',
+  'incidente_trabajo',
+  'grupo_prioritario',
+  'grupo_vulnerable',
+  'total_atenciones',
+] as const;
+export type FilaInformeTrimestral = (typeof FILAS_INFORME_TRIMESTRAL)[number];
+
+export const NOMBRES_FILA_TRIMESTRAL: Record<FilaInformeTrimestral, string> = {
+  ...NOMBRES_INDICADOR_SST,
+  grupo_prioritario: 'Grupos prioritarios',
+  grupo_vulnerable: 'Grupos vulnerables',
 };
 
 export const TIPOS_META_SST = ['porcentaje_maximo', 'casos_maximo', 'informativa'] as const;
@@ -177,7 +200,7 @@ export const actualizarMetaSstSchema = z
 export type ActualizarMetaSst = z.output<typeof actualizarMetaSstSchema>;
 
 export const filaTrimestralSchema = z.object({
-  indicador: indicadorSstSchema,
+  indicador: z.enum(FILAS_INFORME_TRIMESTRAL),
   valores: z.tuple([z.number().int(), z.number().int(), z.number().int()]),
   total: z.number().int(),
   /** % del total del trimestre; null si el trimestre no tiene atenciones. */

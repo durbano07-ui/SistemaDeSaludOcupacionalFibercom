@@ -6,6 +6,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { dayjs, ZONA_HORARIA } from '../lib/fecha';
 import { problema, renderizarEn, USUARIO_MEDICO } from '../test/renderizar';
 
+// jsdom no implementa las transformaciones SVG que usa Carbon Charts
+vi.mock('../componentes/graficos/GraficoCarbon', () => ({ default: () => null }));
+
 afterEach(() => {
   vi.unstubAllGlobals();
 });
@@ -28,6 +31,8 @@ const totales = (total: number) => ({
   enfermedadProfesional: 0,
   incidentes: 0,
   accidentes: 0,
+  gruposPrioritarios: 0,
+  gruposVulnerables: 0,
   primera: total,
   subsecuente: 0,
 });
@@ -132,6 +137,14 @@ const TRIMESTRAL = {
           cumple: null,
         },
         {
+          indicador: 'grupo_prioritario',
+          valores: [0, 0, 0],
+          total: 0,
+          porcentaje: 0,
+          meta: null,
+          cumple: null,
+        },
+        {
           indicador: 'total_atenciones',
           valores: [11, 18, 0],
           total: 29,
@@ -227,6 +240,39 @@ describe('Pantalla Reportes', () => {
     ).toBeInTheDocument();
   });
 
+  it('morbilidad: gráficos con su tabla de datos, «Otros» y total alineado con el ranking', async () => {
+    const usuario = userEvent.setup();
+    const casos = [5, 4, 3, 2, 2, 1];
+    abrirReportes({
+      [`/api/v1/reportes/morbilidad?anio=${ANIO}&mes=${MES}`]: () =>
+        Response.json({
+          anio: ANIO,
+          periodo: 'Período',
+          totalPrimeras: 20, // 3 casos más fuera del ranking
+          filas: casos.map((n, i) => ({
+            codigo: `J0${i}`,
+            descripcion: `Diagnóstico ${i}`,
+            casos: n,
+            porcentaje: n * 5,
+          })),
+        }),
+    });
+    await usuario.click(await screen.findByRole('tab', { name: 'Morbilidad CIE-10' }));
+    const ranking = await screen.findByRole('table', { name: 'Ranking de morbilidad CIE-10' });
+    const columnas = within(ranking).getAllByRole('columnheader').length;
+    for (const fila of within(ranking).getAllByRole('row').slice(1)) {
+      expect(within(fila).getAllByRole('cell')).toHaveLength(columnas);
+    }
+    expect(screen.getByRole('heading', { name: 'Casos por diagnóstico' })).toBeInTheDocument();
+    const dona = screen.getByRole('heading', { name: 'Distribución de los casos' });
+    await usuario.click(within(dona.parentElement!).getByRole('button', { name: 'Ver datos' }));
+    const datos = screen.getByRole('table', { name: 'Distribución de los casos' });
+    // 20 casos menos los 16 de los 5 primeros
+    expect(within(datos).getByRole('row', { name: /Otros diagnósticos/ })).toHaveTextContent(
+      /4.*20,00 %/,
+    );
+  });
+
   it('el informe trimestral muestra Cumple con ícono y texto, y el modal edita las metas', async () => {
     const usuario = userEvent.setup();
     const cuerpos: unknown[] = [];
@@ -249,6 +295,8 @@ describe('Pantalla Reportes', () => {
     expect(
       within(tabla).getByRole('row', { name: /Enfermedades profesionales/ }),
     ).toHaveTextContent('Sí');
+
+    expect(within(tabla).getByRole('row', { name: /Grupos prioritarios/ })).toBeInTheDocument();
 
     await usuario.click(screen.getByRole('button', { name: 'Editar metas' }));
     const modal = await screen.findByRole('dialog', { name: 'Metas SST' });

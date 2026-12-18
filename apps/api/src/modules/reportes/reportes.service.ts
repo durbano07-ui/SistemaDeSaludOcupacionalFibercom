@@ -2,10 +2,10 @@ import { Injectable } from '@nestjs/common';
 import {
   type ConsolidadoAnual,
   evaluarMeta,
+  type FilaInformeTrimestral,
+  FILAS_INFORME_TRIMESTRAL,
   type FiltrosReporte,
   type Gestion,
-  INDICADORES_SST,
-  type IndicadorSst,
   type InformeTrimestral,
   mesesDelTrimestre,
   type Morbilidad,
@@ -27,6 +27,8 @@ const CERO: Totales = {
   enfermedadProfesional: 0,
   incidentes: 0,
   accidentes: 0,
+  gruposPrioritarios: 0,
+  gruposVulnerables: 0,
   primera: 0,
   subsecuente: 0,
 };
@@ -39,6 +41,8 @@ function sumar(lista: readonly Totales[]): Totales {
       enfermedadProfesional: acc.enfermedadProfesional + t.enfermedadProfesional,
       incidentes: acc.incidentes + t.incidentes,
       accidentes: acc.accidentes + t.accidentes,
+      gruposPrioritarios: acc.gruposPrioritarios + t.gruposPrioritarios,
+      gruposVulnerables: acc.gruposVulnerables + t.gruposVulnerables,
       primera: acc.primera + t.primera,
       subsecuente: acc.subsecuente + t.subsecuente,
     }),
@@ -55,8 +59,8 @@ function doceMeses(conteos: ConteoMes[]): (Totales & { mes: number })[] {
   });
 }
 
-/** Valor de un indicador SST en los totales de un mes. */
-function valorIndicador(t: Totales, indicador: IndicadorSst): number {
+/** Valor de una fila del informe en los totales de un mes. */
+function valorIndicador(t: Totales, indicador: FilaInformeTrimestral): number {
   switch (indicador) {
     case 'enfermedad_comun':
       return t.enfermedadComun;
@@ -66,6 +70,10 @@ function valorIndicador(t: Totales, indicador: IndicadorSst): number {
       return t.accidentes;
     case 'incidente_trabajo':
       return t.incidentes;
+    case 'grupo_prioritario':
+      return t.gruposPrioritarios;
+    case 'grupo_vulnerable':
+      return t.gruposVulnerables;
     case 'total_atenciones':
       return t.total;
   }
@@ -166,7 +174,7 @@ export class ReportesService {
         return {
           trimestre,
           meses,
-          filas: INDICADORES_SST.map((indicador) => {
+          filas: FILAS_INFORME_TRIMESTRAL.map((indicador) => {
             const valores = delMes.map((t) => valorIndicador(t, indicador)) as [
               number,
               number,
@@ -239,6 +247,8 @@ export class ReportesService {
         { nombre: 'Enfermedad profesional', total: t.enfermedadProfesional },
         { nombre: 'Accidente de trabajo', total: t.accidentes },
         { nombre: 'Incidente de trabajo', total: t.incidentes },
+        { nombre: 'Grupos prioritarios', total: t.gruposPrioritarios },
+        { nombre: 'Grupos vulnerables', total: t.gruposVulnerables },
       ],
       porTipoAtencion: [
         { nombre: 'Primera vez', total: t.primera },

@@ -253,6 +253,36 @@ export function firma(opciones: {
   };
 }
 
+/**
+ * Firmas de la receta y el certificado, una por columna: imagen escaneada (o espacio para firmar
+ * a mano), línea y textos. Las líneas quedan a la misma altura aunque las imágenes no lo sean.
+ */
+export function firmasMedico(
+  columnas: { imagen: string | null; lineas: Content[] }[],
+  tamano: number,
+): Content {
+  return {
+    table: {
+      widths: columnas.map(() => '*'),
+      body: [
+        columnas.map(({ imagen }): TableCell =>
+          imagen
+            ? { image: imagen, width: 125, alignment: 'center', verticalAlignment: 'bottom' }
+            : { text: '', margin: [0, 60, 0, 0] },
+        ),
+        columnas.map(({ lineas }): TableCell => ({
+          stack: [{ stack: [lineaCentrada(216)], margin: [0, 0, 0, 4] }, ...lineas],
+          alignment: 'center',
+          fontSize: tamano,
+        })),
+      ],
+    },
+    layout: { ...SIN_BORDES, paddingRight: () => 0, paddingTop: () => 0 },
+    margin: [0, 12, 0, 0],
+    unbreakable: true,
+  };
+}
+
 /** Línea gris de todo el ancho seguida del contenido (pies de los documentos). */
 export function conLineaSuperior(ancho: number, contenido: Content, margenSuperior = 10): Content {
   return {

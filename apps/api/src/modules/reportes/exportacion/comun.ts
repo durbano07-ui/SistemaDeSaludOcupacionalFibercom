@@ -1,3 +1,4 @@
+import type { FirmaMedico } from '../../../common/firmas.js';
 import { fechaEcuador, HORAS_DETRAS_DE_UTC } from '../../../common/hora-ecuador.js';
 
 /** Datos de cabecera y pie que comparten el Excel y el PDF de cada reporte. */
@@ -11,6 +12,10 @@ export interface Encabezado {
   filtros: string;
   /** Quién genera el reporte (firma del PDF). */
   responsable: string;
+  /** Firma y sello escaneados de quien genera el reporte, si los tiene. */
+  firmas: FirmaMedico;
+  /** Línea bajo el sello: "CI: … · Código: …". */
+  identificacion: string;
   /** dd/mm/aaaa hh:mm de la generación. */
   emitido: string;
   /** "Generado el 26/11/2026 12:30 por Carlos Andrés Ficticio Médico" */

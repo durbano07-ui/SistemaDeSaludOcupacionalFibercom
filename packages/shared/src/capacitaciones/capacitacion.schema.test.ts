@@ -1,0 +1,101 @@
+import { describe, expect, it } from 'vitest';
+
+import { fechaLocal, sumarDias } from '../fechas/fechas.js';
+import {
+  capacitacionEdicionSchema,
+  filtrosCapacitacionesSchema,
+  nuevaCapacitacionSchema,
+} from './capacitacion.schema.js';
+
+const manana = sumarDias(fechaLocal(new Date()), 1);
+
+const valida = {
+  tema: '  Trabajo seguro en altura ',
+  fecha: manana,
+  duracionMinutos: 120,
+  temas: [
+    {
+      titulo: 'Uso del arnés',
+      material: [
+        { tipo: 'enlace', titulo: 'Norma', url: 'https://ejemplo.ec/norma.pdf' },
+        { tipo: 'archivo', titulo: 'Presentación', archivo: 0 },
+      ],
+    },
+    {
+      titulo: 'Rescate',
+      descripcion: ' ',
+      actividades: [{ tipo: 'cuestionario', titulo: 'Evaluación final' }],
+    },
+  ],
+  personal: [4, 7, 4],
+};
+
+describe('nuevaCapacitacionSchema', () => {
+  it('acepta una capacitación completa y normaliza opcionales e ids repetidos', () => {
+    const d = nuevaCapacitacionSchema.parse(valida);
+    expect(d.tema).toBe('Trabajo seguro en altura');
+    expect(d.detalle).toBeNull();
+    expect(d.temas[0]!.material[1]).toEqual({
+      tipo: 'archivo',
+      titulo: 'Presentación',
+      archivo: 0,
+    });
+    expect(d.temas[1]).toEqual({
+      titulo: 'Rescate',
+      descripcion: null,
+      material: [],
+      actividades: [{ tipo: 'cuestionario', titulo: 'Evaluación final', instrucciones: null }],
+    });
+    expect(d.personal).toEqual([4, 7]);
+  });
+
+  it('exige fecha de hoy en adelante, al menos un tema y personal', () => {
+    const r = nuevaCapacitacionSchema.safeParse({
+      ...valida,
+      fecha: sumarDias(fechaLocal(new Date()), -1),
+      personal: [],
+    });
+    expect(r.error!.issues.map((i) => i.message)).toEqual([
+      'La fecha no puede ser anterior a hoy',
+      'Elige al menos una persona para matricular',
+    ]);
+    expect(
+      nuevaCapacitacionSchema.safeParse({ ...valida, temas: [] }).error!.issues[0]!.message,
+    ).toBe('Agrega al menos un subtema');
+  });
+
+  it('rechaza enlaces que no son web', () => {
+    const r = nuevaCapacitacionSchema.safeParse({
+      ...valida,
+      temas: [
+        {
+          titulo: 'Arnés',
+          material: [{ tipo: 'enlace', titulo: 'Malo', url: 'javascript:alert(1)' }],
+        },
+      ],
+    });
+    expect(r.error!.issues[0]!.path).toEqual(['temas', 0, 'material', 0, 'url']);
+  });
+});
+
+describe('capacitacionEdicionSchema', () => {
+  it('pide la duración si llega vacía', () => {
+    const r = capacitacionEdicionSchema.safeParse({
+      tema: 'Pausas',
+      fecha: manana,
+      duracionMinutos: '',
+    });
+    expect(r.error!.issues.map((i) => i.message)).toEqual(['Ingresa la duración']);
+  });
+});
+
+describe('filtrosCapacitacionesSchema', () => {
+  it('convierte la consulta y deja el mes opcional', () => {
+    expect(filtrosCapacitacionesSchema.parse({ anio: '2026', mes: '12' })).toEqual({
+      anio: 2026,
+      mes: 12,
+    });
+    expect(filtrosCapacitacionesSchema.parse({ anio: '2026' })).toEqual({ anio: 2026 });
+    expect(filtrosCapacitacionesSchema.safeParse({ anio: '2026', mes: '13' }).success).toBe(false);
+  });
+});
