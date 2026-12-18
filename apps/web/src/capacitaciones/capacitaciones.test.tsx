@@ -183,40 +183,38 @@ describe('Pantalla Capacitaciones', () => {
     expect(await within(modal).findByText('Supera la jornada')).toBeInTheDocument();
   });
 
-  it('«Ver» muestra el detalle', async () => {
+  it('«Ver» muestra el informe en el visor de PDF', async () => {
     const usuario = userEvent.setup();
-    abrir();
-
-    await usuario.click(await screen.findByRole('button', { name: 'Ver Pausas activas' }, CARGA));
-    const modal = await screen.findByRole('dialog', { name: 'Pausas activas' });
-    expect(within(modal).getByText('Ejercicios de estiramiento')).toBeInTheDocument();
-    expect(within(modal).getByText('30 min')).toBeInTheDocument();
-  });
-
-  it('«Ver» descarga el informe en PDF', async () => {
-    const usuario = userEvent.setup();
-    // Sin crear URL de Blob reales: solo se comprueba que se descargó
     const crearUrl = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:informe');
     const liberarUrl = vi.spyOn(URL, 'revokeObjectURL').mockReturnValue(undefined);
-    const { fetchSimulado } = abrir({
+    abrir({
       '/api/v1/capacitaciones/2/informe': () =>
-        new Response(new Blob(['%PDF-'], { type: 'application/pdf' }), {
-          headers: { 'Content-Disposition': 'attachment; filename="informe.pdf"' },
-        }),
+        new Response(new Blob(['%PDF-'], { type: 'application/pdf' })),
     });
 
     await usuario.click(await screen.findByRole('button', { name: 'Ver Pausas activas' }, CARGA));
     const modal = await screen.findByRole('dialog', { name: 'Pausas activas' });
-    await usuario.click(within(modal).getByRole('button', { name: 'Informe PDF' }));
+    const visor = await within(modal).findByTitle('Informe de capacitación Pausas activas');
+    expect(visor).toHaveAttribute('src', 'blob:informe');
+    expect(crearUrl.mock.calls[0]![0]).toBeInstanceOf(Blob);
 
-    await waitFor(() => expect(crearUrl).toHaveBeenCalled());
-    expect(fetchSimulado).toHaveBeenCalledWith(
-      '/api/v1/capacitaciones/2/informe',
-      expect.anything(),
-    );
-    expect(await within(modal).findByRole('button', { name: 'Informe PDF' })).toBeEnabled();
+    // El botón del pie (la X del encabezado también se llama «Cerrar»)
+    await usuario.click(within(modal).getAllByRole('button', { name: 'Cerrar' }).at(-1)!);
+    await waitFor(() => expect(liberarUrl).toHaveBeenCalledWith('blob:informe'));
     crearUrl.mockRestore();
     liberarUrl.mockRestore();
+  });
+
+  it('«Ver» avisa si no se pudo generar el informe', async () => {
+    const usuario = userEvent.setup();
+    abrir({
+      '/api/v1/capacitaciones/2/informe': () => problema(500, 'Error interno'),
+    });
+
+    await usuario.click(await screen.findByRole('button', { name: 'Ver Pausas activas' }, CARGA));
+    const modal = await screen.findByRole('dialog', { name: 'Pausas activas' });
+    expect(await within(modal).findByText('No se pudo generar el informe')).toBeInTheDocument();
+    expect(within(modal).getByRole('button', { name: 'Reintentar' })).toBeInTheDocument();
   });
 
   it('elimina una capacitación tras confirmar', async () => {

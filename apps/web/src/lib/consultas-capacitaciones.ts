@@ -18,6 +18,7 @@ export const clavesCapacitaciones = {
   lista: (anio: number, mes?: number) => ['capacitaciones', anio, mes ?? 'anio'] as const,
   personal: ['capacitaciones', 'personal'] as const,
   temas: (id: number) => ['capacitaciones', 'temas', id] as const,
+  informe: (id: number) => ['capacitaciones', 'informe', id] as const,
   anexos: (id: number) => ['capacitaciones', 'anexos', id] as const,
   imagen: (id: number, idAnexo: number) => ['capacitaciones', 'anexos', id, idAnexo] as const,
 };
@@ -74,6 +75,20 @@ export function useEliminarCapacitacion() {
   return useMutation({
     mutationFn: (id: number) => pedirSinRespuesta(`/capacitaciones/${id}`, { method: 'DELETE' }),
     onSuccess: alCambiar,
+  });
+}
+
+/**
+ * Informe en PDF. Se genera cada vez que se abre (siempre con los datos y fotos actuales) y no se
+ * guarda en caché al cerrar.
+ */
+export function useInformeCapacitacion(id: number) {
+  return useQuery({
+    queryKey: clavesCapacitaciones.informe(id),
+    queryFn: () => pedirBlob(`/capacitaciones/${id}/informe`),
+    gcTime: 0,
+    staleTime: Infinity,
+    retry: false,
   });
 }
 

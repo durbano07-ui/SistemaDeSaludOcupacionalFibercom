@@ -309,3 +309,24 @@
     font-size: 0.75rem;
   }
 }
+
+// «Ver»: el informe en el visor de PDF del navegador
+.smo-modal-visor.cds--modal-content {
+  padding-inline-end: 1rem;
+}
+
+.smo-visor-pdf {
+  display: block;
+  inline-size: 100%;
+  block-size: min(70vh, 52rem);
+  border: 1px solid var(--cds-border-subtle);
+  background: var(--cds-layer);
+
+  &--cargando {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    color: var(--cds-text-secondary);
+  }
+}

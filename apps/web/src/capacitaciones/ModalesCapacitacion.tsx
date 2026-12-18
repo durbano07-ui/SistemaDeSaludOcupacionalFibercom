@@ -4,6 +4,7 @@ import {
   ComposedModal,
   IconButton,
   InlineNotification,
+  Loading,
   ModalBody,
   ModalFooter,
   ModalHeader,
@@ -19,19 +20,19 @@ import {
   temaEdicionSchema,
   type TemaGuardado,
 } from '@smo/shared';
-import { type ReactNode, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { type FieldPath, useFieldArray } from 'react-hook-form';
 import { z } from 'zod';
 
-import { descargar, ErrorApi } from '../lib/api';
+import { ErrorApi } from '../lib/api';
 import {
   useEditarCapacitacion,
   useEliminarCapacitacion,
   useGuardarAnexos,
+  useInformeCapacitacion,
   useTemasCapacitacion,
 } from '../lib/consultas-capacitaciones';
-import { formatearDia, formatearFechaHora } from '../lib/fecha';
-import { duracionMinutos } from '../lib/formato';
+import { formatearDia } from '../lib/fecha';
 import { useFormulario } from '../lib/formulario';
 import { AnexosFotograficos } from './AnexosFotograficos';
 import { EstadoError } from './EstadoError';
@@ -328,7 +329,25 @@ function FormularioEditar({
   );
 }
 
-/** Detalle de una capacitación (opción «Ver»). */
+/** URL temporal de un Blob en el `src` del elemento; se libera al cambiar o desmontar. */
+function useSrcDeBlob<T extends HTMLIFrameElement>(blob: Blob | undefined) {
+  const elemento = useRef<T>(null);
+  useEffect(() => {
+    if (!blob || !elemento.current) return;
+    const url = URL.createObjectURL(blob);
+    elemento.current.src = url;
+    return () => URL.revokeObjectURL(url);
+  }, [blob]);
+  return elemento;
+}
+
+/** Visor del informe en PDF (el del navegador, con guardar e imprimir). */
+function VisorInforme({ blob, titulo }: { blob: Blob; titulo: string }) {
+  const visor = useSrcDeBlob<HTMLIFrameElement>(blob);
+  return <iframe ref={visor} className="smo-visor-pdf" title={titulo} />;
+}
+
+/** «Ver»: el informe de la capacitación en PDF, listo para guardar o imprimir. */
 export function ModalVer({
   capacitacion: c,
   onCerrar,
@@ -338,59 +357,32 @@ export function ModalVer({
   onCerrar: () => void;
   onEditar: () => void;
 }) {
-  const filas: [string, ReactNode][] = [
-    ['Fecha', formatearDia(c.fecha)],
-    ['Duración', duracionMinutos(c.duracionMinutos)],
-    ['Número de participantes', c.matriculados],
-    ['Detalle', c.detalle ?? <span className="smo-admin__sin-dato">Sin detalle</span>],
-    [
-      'Registrada',
-      `${formatearFechaHora(c.registradoEn)}${c.registradoPor ? ` por ${c.registradoPor}` : ''}`,
-    ],
-  ];
-  const [descargando, setDescargando] = useState(false);
-  const [errorInforme, setErrorInforme] = useState<string | null>(null);
-
-  const descargarInforme = async () => {
-    setErrorInforme(null);
-    setDescargando(true);
-    try {
-      await descargar(`/capacitaciones/${c.id}/informe`, 'informe-capacitacion.pdf');
-    } catch (error) {
-      setErrorInforme(mensajeDeError(error));
-    } finally {
-      setDescargando(false);
-    }
-  };
+  const informe = useInformeCapacitacion(c.id);
+  const titulo = `Informe de capacitación ${c.tema}`;
 
   return (
-    <ComposedModal open size="sm" className="smo-modal" aria-label={c.tema} onClose={onCerrar}>
-      <ModalHeader label="Capacitación" title={c.tema} iconDescription="Cerrar" />
-      <ModalBody>
-        <dl className="smo-detalle-capacitacion">
-          {filas.map(([etiqueta, valor]) => (
-            <div key={etiqueta}>
-              <dt>{etiqueta}</dt>
-              <dd>{valor}</dd>
-            </div>
-          ))}
-        </dl>
-        {errorInforme && (
-          <InlineNotification
-            kind="error"
-            lowContrast
-            title="No se generó el informe"
-            subtitle={errorInforme}
-            onClose={() => setErrorInforme(null)}
+    <ComposedModal open size="lg" className="smo-modal" aria-label={c.tema} onClose={onCerrar}>
+      <ModalHeader label="Informe de capacitación" title={c.tema} iconDescription="Cerrar" />
+      <ModalBody className="smo-modal-visor">
+        {informe.isError ? (
+          <EstadoError
+            titulo="No se pudo generar el informe"
+            detalle={mensajeDeError(informe.error)}
+            reintentando={informe.isFetching}
+            onReintentar={() => void informe.refetch()}
           />
+        ) : informe.data ? (
+          <VisorInforme blob={informe.data} titulo={titulo} />
+        ) : (
+          <div className="smo-visor-pdf smo-visor-pdf--cargando">
+            <Loading small withOverlay={false} description="Generando el informe" />
+            <span>Generando el informe…</span>
+          </div>
         )}
       </ModalBody>
       <ModalFooter className="smo-modal__pie">
         <Button kind="secondary" onClick={onCerrar}>
           Cerrar
-        </Button>
-        <Button kind="tertiary" disabled={descargando} onClick={() => void descargarInforme()}>
-          {descargando ? 'Generando…' : 'Informe PDF'}
         </Button>
         <Button onClick={onEditar}>Editar</Button>
       </ModalFooter>
