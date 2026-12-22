@@ -29,11 +29,11 @@ model Atencion {
   cie10                   Cie10                 @relation(fields: [idCie10], references: [idCie10], map: "fk_atencion_cie10")
   usuarioRegistra         Usuario               @relation("AtencionUsuarioRegistra", fields: [idUsuarioRegistra], references: [idUsuario], map: "fk_atencion_registra")
   usuario                 Usuario               @relation("AtencionUsuario", fields: [idUsuario], references: [idUsuario], map: "fk_atencion_usuario")
+  diagnosticosAdicionales AtencionDiagnostico[]
   certificado             CertificadoReposo?
+  enviosDocumento         EnvioDocumento[]
   evolucionMedica         EvolucionMedica?
   recetaMedica            RecetaMedica?
-  diagnosticosAdicionales AtencionDiagnostico[]
-  enviosDocumento         EnvioDocumento[]
   reunionVirtual          ReunionVirtual?
 
   @@index([idCaso], map: "ix_atencion_caso")
@@ -99,9 +99,9 @@ model Cie10 {
   creadoEn                  DateTime                 @default(now()) @map("creado_en") @db.DateTime(0)
   actualizadoEn             DateTime                 @default(now()) @updatedAt @map("actualizado_en") @db.DateTime(0)
   atenciones                Atencion[]
+  diagnosticosAdicionales   AtencionDiagnostico[]
   casos                     Caso[]
   enfermedadesCatastroficas EnfermedadCatastrofica[]
-  diagnosticosAdicionales   AtencionDiagnostico[]
 
   @@fulltext([descripcion], map: "ft_cie10_descripcion")
   @@map("cie10")
@@ -245,7 +245,7 @@ model RecetaDetalle {
   frecuencia       String       @db.VarChar(50)
   duracion         String       @db.VarChar(50)
   indicaciones     String?      @db.VarChar(255)
-  medicamento      Medicamento? @relation(fields: [idMedicamento], references: [idMedicamento], map: "fk_detalle_medicamento")
+  medicamento      Medicamento? @relation(fields: [idMedicamento], references: [idMedicamento], onDelete: Restrict, map: "fk_detalle_medicamento")
   recetaMedica     RecetaMedica @relation(fields: [idReceta], references: [idReceta], map: "fk_detalle_receta")
 
   @@unique([idReceta, idMedicamento], map: "uk_receta_medicamento")
@@ -298,9 +298,16 @@ model Usuario {
   atenciones                Atencion[]                      @relation("AtencionUsuario")
   auditoriasComoPaciente    Auditoria[]                     @relation("AuditoriasComoPaciente")
   auditoriasRealizadas      Auditoria[]                     @relation("AuditoriasRealizadas")
+  capacitacionesRegistradas Capacitacion[]                  @relation("CapacitacionRegistro")
+  anexosCapacitacion        CapacitacionAnexo[]             @relation("CapacitacionAnexoSubida")
+  matriculasCapacitacion    CapacitacionMatricula[]         @relation("CapacitacionMatriculado")
   casos                     Caso[]
+  documentosEnviados        EnvioDocumento[]
   evolucionesRegistradas    EvolucionMedica[]
   historiaClinica           HistoriaClinica?
+  metasSstActualizadas      MetaSst[]
+  reunionesComoMedico       ReunionVirtual[]                @relation("ReunionMedico")
+  reunionesComoPaciente     ReunionVirtual[]                @relation("ReunionPaciente")
   sesiones                  Sesion[]
   base                      Base                            @relation(fields: [idBase], references: [idBase], map: "fk_usuario_base")
   cargo                     Cargo                           @relation(fields: [idCargo], references: [idCargo], map: "fk_usuario_cargo")
@@ -310,10 +317,6 @@ model Usuario {
   gruposVulnerables         UsuarioGrupoVulnerable[]
   permisosOtorgados         UsuarioPermiso[]                @relation("PermisosOtorgados")
   permisosExtra             UsuarioPermiso[]                @relation("PermisosExtra")
-  metasSstActualizadas      MetaSst[]
-  documentosEnviados        EnvioDocumento[]
-  reunionesComoPaciente     ReunionVirtual[]                @relation("ReunionPaciente")
-  reunionesComoMedico       ReunionVirtual[]                @relation("ReunionMedico")
 
   @@index([apellidos, nombres], map: "ix_usuario_apellidos_nombres")
   @@index([idBase], map: "ix_usuario_base")
@@ -594,13 +597,102 @@ model ReunionVirtual {
   /// Motivo del fallo que devolvió el servidor de correo
   errorEnvio      String?                   @map("error_envio") @db.VarChar(255)
   inicio          DateTime                  @default(now()) @db.DateTime(0)
-  paciente        Usuario                   @relation("ReunionPaciente", fields: [idUsuario], references: [idUsuario], map: "fk_reunion_paciente")
-  medico          Usuario                   @relation("ReunionMedico", fields: [idUsuarioMedico], references: [idUsuario], onUpdate: Restrict, map: "fk_reunion_medico")
   atencion        Atencion?                 @relation(fields: [idAtencion], references: [idAtencion], onDelete: Restrict, map: "fk_reunion_atencion")
+  medico          Usuario                   @relation("ReunionMedico", fields: [idUsuarioMedico], references: [idUsuario], onUpdate: Restrict, map: "fk_reunion_medico")
+  paciente        Usuario                   @relation("ReunionPaciente", fields: [idUsuario], references: [idUsuario], map: "fk_reunion_paciente")
 
   @@index([idUsuario, inicio], map: "ix_reunion_paciente")
   @@index([idUsuarioMedico, inicio], map: "ix_reunion_medico")
   @@map("reunion_virtual")
+}
+
+/// Capacitaciones al personal (también se crean como curso en Moodle)
+model Capacitacion {
+  idCapacitacion    Int                     @id @default(autoincrement()) @map("id_capacitacion") @db.UnsignedInt
+  tema              String                  @db.VarChar(200)
+  fecha             DateTime                @db.Date
+  duracionMinutos   Int                     @map("duracion_minutos") @db.UnsignedSmallInt
+  detalle           String?                 @db.VarChar(2000)
+  idCursoMoodle     Int?                    @map("id_curso_moodle") @db.UnsignedInt
+  idUsuarioRegistro Int                     @map("id_usuario_registro") @db.UnsignedInt
+  registradoEn      DateTime                @default(now()) @map("registrado_en") @db.DateTime(0)
+  registradoPor     Usuario                 @relation("CapacitacionRegistro", fields: [idUsuarioRegistro], references: [idUsuario], map: "fk_capacitacion_registro")
+  anexos            CapacitacionAnexo[]
+  matriculas        CapacitacionMatricula[]
+  temas             CapacitacionTema[]
+
+  @@index([idUsuarioRegistro], map: "fk_capacitacion_registro")
+  @@index([fecha], map: "ix_capacitacion_fecha")
+  @@map("capacitacion")
+}
+
+model CapacitacionTema {
+  idTema         Int                     @id @default(autoincrement()) @map("id_tema") @db.UnsignedInt
+  idCapacitacion Int                     @map("id_capacitacion") @db.UnsignedInt
+  orden          Int                     @db.UnsignedTinyInt
+  titulo         String                  @db.VarChar(150)
+  descripcion    String?                 @db.VarChar(500)
+  actividades    CapacitacionActividad[]
+  material       CapacitacionMaterial[]
+  capacitacion   Capacitacion            @relation(fields: [idCapacitacion], references: [idCapacitacion], onDelete: Cascade, map: "fk_tema_capacitacion")
+
+  @@unique([idCapacitacion, orden], map: "uk_tema_orden")
+  @@map("capacitacion_tema")
+}
+
+model CapacitacionMaterial {
+  idMaterial     Int                      @id @default(autoincrement()) @map("id_material") @db.UnsignedInt
+  idTema         Int                      @map("id_tema") @db.UnsignedInt
+  orden          Int                      @db.UnsignedTinyInt
+  tipo           CapacitacionMaterialTipo
+  titulo         String                   @db.VarChar(150)
+  url            String?                  @db.VarChar(500)
+  archivo        String?                  @db.VarChar(100)
+  nombreOriginal String?                  @map("nombre_original") @db.VarChar(255)
+  tema           CapacitacionTema         @relation(fields: [idTema], references: [idTema], onDelete: Cascade, map: "fk_material_tema")
+
+  @@unique([idTema, orden], map: "uk_material_orden")
+  @@map("capacitacion_material")
+}
+
+model CapacitacionActividad {
+  idActividad   Int                       @id @default(autoincrement()) @map("id_actividad") @db.UnsignedInt
+  idTema        Int                       @map("id_tema") @db.UnsignedInt
+  orden         Int                       @db.UnsignedTinyInt
+  tipo          CapacitacionActividadTipo
+  titulo        String                    @db.VarChar(150)
+  instrucciones String?                   @db.VarChar(1000)
+  tema          CapacitacionTema          @relation(fields: [idTema], references: [idTema], onDelete: Cascade, map: "fk_actividad_tema")
+
+  @@unique([idTema, orden], map: "uk_actividad_orden")
+  @@map("capacitacion_actividad")
+}
+
+model CapacitacionMatricula {
+  idCapacitacion Int          @map("id_capacitacion") @db.UnsignedInt
+  idUsuario      Int          @map("id_usuario") @db.UnsignedInt
+  capacitacion   Capacitacion @relation(fields: [idCapacitacion], references: [idCapacitacion], onDelete: Cascade, map: "fk_matricula_capacitacion")
+  usuario        Usuario      @relation("CapacitacionMatriculado", fields: [idUsuario], references: [idUsuario], map: "fk_matricula_usuario")
+
+  @@id([idCapacitacion, idUsuario])
+  @@index([idUsuario], map: "ix_matricula_usuario")
+  @@map("capacitacion_matricula")
+}
+
+/// Anexos fotográficos (evidencia) de cada capacitación
+model CapacitacionAnexo {
+  idAnexo         Int          @id @default(autoincrement()) @map("id_anexo") @db.UnsignedInt
+  idCapacitacion  Int          @map("id_capacitacion") @db.UnsignedInt
+  archivo         String       @db.VarChar(100)
+  nombreOriginal  String       @map("nombre_original") @db.VarChar(255)
+  idUsuarioSubida Int          @map("id_usuario_subida") @db.UnsignedInt
+  subidoEn        DateTime     @default(now()) @map("subido_en") @db.DateTime(0)
+  capacitacion    Capacitacion @relation(fields: [idCapacitacion], references: [idCapacitacion], onDelete: Cascade, map: "fk_anexo_capacitacion")
+  subidoPor       Usuario      @relation("CapacitacionAnexoSubida", fields: [idUsuarioSubida], references: [idUsuario], map: "fk_anexo_usuario")
+
+  @@index([idCapacitacion], map: "ix_anexo_capacitacion")
+  @@index([idUsuarioSubida], map: "ix_anexo_usuario")
+  @@map("capacitacion_anexo")
 }
 
 enum ReunionVirtualEstadoEnvio {
@@ -773,4 +865,18 @@ enum EnvioDocumentoEstado {
   fallido
 
   @@map("envio_documento_estado")
+}
+
+enum CapacitacionActividadTipo {
+  cuestionario
+  tarea
+
+  @@map("capacitacion_actividad_tipo")
+}
+
+enum CapacitacionMaterialTipo {
+  enlace
+  archivo
+
+  @@map("capacitacion_material_tipo")
 }

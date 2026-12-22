@@ -170,6 +170,22 @@ export type EstadoUsuario = z.output<typeof estadoUsuarioSchema>['estado'];
 export const cambioContrasenaSchema = z.object({ contrasena: contrasenaNuevaSchema });
 export type CambioContrasena = z.output<typeof cambioContrasenaSchema>;
 
+/** Cuerpo de `POST /auth/contrasena`: quien inició sesión cambia su propia contraseña. */
+export const cambioContrasenaPropiaSchema = z
+  .object({
+    actual: z
+      .string({ error: 'Ingresa tu contraseña actual' })
+      .min(1, 'Ingresa tu contraseña actual')
+      .max(128, 'Máximo 128 caracteres'),
+    nueva: contrasenaNuevaSchema,
+  })
+  .refine((d) => d.nueva !== d.actual, {
+    when: () => true,
+    message: 'Debe ser distinta de la actual',
+    path: ['nueva'],
+  });
+export type CambioContrasenaPropia = z.output<typeof cambioContrasenaPropiaSchema>;
+
 /** Cuerpo de `PUT /usuarios/:id/permisos`: los permisos extra que debe quedar teniendo. */
 export const permisosExtraSchema = z.object({
   permisos: z

@@ -2,7 +2,7 @@
  * PRUEBAS DE CAJA BLANCA — ReportesService (cálculos sobre las consultas agregadas).
  * El repositorio SQL se reemplaza por uno falso para recorrer cada decisión.
  *
- *   valorIndicador (switch) ... V(G) = 5   (un camino por indicador SST)
+ *   valorIndicador (switch) ... V(G) = 7   (un camino por fila del informe)
  *   registroMensual ........... V(G) = 5   (mes/año, receta, observaciones, tipo de evento, primera)
  *   informeTrimestral ......... V(G) = 4   (uno o 4 trimestres, meta presente/ausente, límite nulo)
  *   morbilidad ................ V(G) = 4   (mes / trimestre / año, con o sin receta)
@@ -19,6 +19,8 @@ const conteo = (mes: number, c: Partial<ConteoMes> = {}): ConteoMes => ({
   enfermedadProfesional: 0,
   incidentes: 0,
   accidentes: 0,
+  gruposPrioritarios: 0,
+  gruposVulnerables: 0,
   primera: 0,
   subsecuente: 0,
   ...c,
@@ -129,6 +131,26 @@ describe('Caja blanca · ReportesService.informeTrimestral + valorIndicador', ()
       meta: null,
       cumple: null,
     });
+  });
+
+  it('T3 · grupos prioritarios y vulnerables: se cuentan, sin meta, y las filas suman el total', async () => {
+    const { s } = servicio({
+      conteos: [
+        conteo(1, { total: 4, enfermedadComun: 1, gruposPrioritarios: 2, gruposVulnerables: 1 }),
+      ],
+      metas: METAS,
+    });
+    const [t] = (await s.informeTrimestral({ anio: 2026, trimestre: 1 })).trimestres;
+    const fila = (indicador: string) => t!.filas.find((f) => f.indicador === indicador);
+    expect(fila('grupo_prioritario')).toMatchObject({
+      valores: [2, 0, 0],
+      porcentaje: 50,
+      meta: null,
+      cumple: null,
+    });
+    expect(fila('grupo_vulnerable')).toMatchObject({ valores: [1, 0, 0], porcentaje: 25 });
+    const partes = t!.filas.filter((f) => f.indicador !== 'total_atenciones');
+    expect(partes.reduce((suma, f) => suma + f.total, 0)).toBe(fila('total_atenciones')!.total);
   });
 
   it('T2 · sin trimestre: devuelve los 4, con meses completados en cero', async () => {
@@ -262,24 +284,32 @@ describe('Caja blanca · ReportesService.consolidadoAnual y gestion', () => {
     const conteos = [
       conteo(1, { total: 2, enfermedadComun: 1, accidentes: 1, primera: 2 }),
       conteo(7, { total: 1, incidentes: 1, subsecuente: 1 }),
+      conteo(8, { total: 3, gruposPrioritarios: 2, gruposVulnerables: 1, subsecuente: 3 }),
     ];
     const { s } = servicio({ conteos });
     const c = await s.consolidadoAnual({ anio: 2026 });
     expect(c.totales).toEqual({
-      total: 3,
+      total: 6,
       enfermedadComun: 1,
       enfermedadProfesional: 0,
       incidentes: 1,
       accidentes: 1,
+      gruposPrioritarios: 2,
+      gruposVulnerables: 1,
       primera: 2,
-      subsecuente: 1,
+      subsecuente: 4,
     });
 
     const g = await s.gestion({ anio: 2026 });
-    expect(g.total).toBe(3);
+    expect(g.total).toBe(6);
+    expect(g.porTipoEvento.slice(-2)).toEqual([
+      { nombre: 'Grupos prioritarios', total: 2 },
+      { nombre: 'Grupos vulnerables', total: 1 },
+    ]);
+    expect(g.porTipoEvento.reduce((suma, x) => suma + x.total, 0)).toBe(g.total);
     expect(g.porTipoAtencion).toEqual([
       { nombre: 'Primera vez', total: 2 },
-      { nombre: 'Subsecuente', total: 1 },
+      { nombre: 'Subsecuente', total: 4 },
     ]);
     expect(g.porMes[6]).toEqual({ mes: 7, nombre: 'Julio', total: 1 });
   });

@@ -8,6 +8,7 @@ import {
   type TipoReporte,
 } from '@smo/shared';
 
+import { firmaDe, type FirmaMedico } from '../../../common/firmas.js';
 import { PdfService } from '../../../common/pdf/pdf.service.js';
 import type { Content } from '../../../common/pdf/tipos.js';
 import { ZodValidationPipe } from '../../../common/pipes/zod-validation.pipe.js';
@@ -79,12 +80,26 @@ export class ExportacionesService {
     return { base: b?.nombre ?? 'Todas', cargo: c?.nombre ?? 'Todos' };
   }
 
-  private async responsable(idUsuario: number): Promise<string> {
+  /** Quien genera el reporte, con su propia firma y sello (nunca los de otro médico). */
+  private async responsable(
+    idUsuario: number,
+  ): Promise<{ responsable: string; firmas: FirmaMedico; identificacion: string }> {
     const u = await this.prisma.usuario.findUnique({
       where: { idUsuario },
-      select: { nombres: true, apellidos: true },
+      select: { nombres: true, apellidos: true, cedula: true, codigoMedico: true },
     });
-    return u ? `${u.nombres} ${u.apellidos}` : 'el sistema';
+    if (!u) {
+      return {
+        responsable: 'el sistema',
+        firmas: { firma: null, sello: null },
+        identificacion: '',
+      };
+    }
+    return {
+      responsable: `${u.nombres} ${u.apellidos}`,
+      firmas: await firmaDe(u.cedula),
+      identificacion: `CI: ${u.cedula}${u.codigoMedico ? ` · Código: ${u.codigoMedico}` : ''}`,
+    };
   }
 
   async exportar(
@@ -119,7 +134,7 @@ export class ExportacionesService {
       f: { anio: number; base?: number; cargo?: number },
       periodo: string,
     ): Promise<Encabezado> => {
-      const [nombres, responsable] = await Promise.all([
+      const [nombres, autor] = await Promise.all([
         this.nombresFiltros(f.base, f.cargo),
         this.responsable(idUsuario),
       ]);
@@ -129,9 +144,9 @@ export class ExportacionesService {
         periodo,
         ...nombres,
         filtros: `Base: ${nombres.base} · Cargo: ${nombres.cargo}`,
-        responsable,
+        ...autor,
         emitido,
-        pie: `Generado el ${emitido} por ${responsable}`,
+        pie: `Generado el ${emitido} por ${autor.responsable}`,
       };
     };
 

@@ -33,3 +33,6 @@ export function duracion(segundos: number): string {
   const dias = Math.floor(horas / 24);
   return horas % 24 ? `${dias} d ${horas % 24} h` : `${dias} d`;
 }
+
+/** Duración a partir de minutos: 45 min · 1 h 30 min. */
+export const duracionMinutos = (minutos: number) => duracion(minutos * 60);

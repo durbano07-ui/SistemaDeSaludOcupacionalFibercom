@@ -1,7 +1,7 @@
 import {
   type AtencionDetalle,
   CONTINGENCIA,
-  datosEmpresa,
+  datosConsultorio,
   edadDetallada,
   EMPRESA,
   ESPECIALIDAD,
@@ -19,8 +19,7 @@ import {
   COLOR,
   conLineaSuperior,
   dato,
-  firma,
-  lineaCentrada,
+  firmasMedico,
   logo,
   recuadro,
   rejilla,
@@ -243,14 +242,18 @@ export function pdfReceta(detalle: AtencionDetalle, ahora = new Date()): Documen
     ...(detalle.proximaCita
       ? [{ text: [{ text: 'Próxima cita:', bold: true }, ` ${dia(detalle.proximaCita)}`] }]
       : []),
-    firma({
-      ancho: ANCHO,
-      tamano: T.pequeno,
-      lineas: [
-        `Dr(a). ${nombreMedico(detalle)}`,
-        `${ESPECIALIDAD}${detalle.medico.codigoMedico ? ` · Cód. ${detalle.medico.codigoMedico}` : ''}`,
+    firmasMedico(
+      [
+        {
+          imagen: detalle.medico.firma,
+          lineas: [
+            `Dr(a). ${nombreMedico(detalle)}`,
+            `${ESPECIALIDAD}${detalle.medico.codigoMedico ? ` · Cód. ${detalle.medico.codigoMedico}` : ''}`,
+          ],
+        },
       ],
-    }),
+      T.pequeno,
+    ),
     conLineaSuperior(ANCHO, {
       stack: [
         {
@@ -262,7 +265,7 @@ export function pdfReceta(detalle: AtencionDetalle, ahora = new Date()): Documen
         },
         {
           text: [
-            { text: datosEmpresa(p.base), bold: true },
+            { text: datosConsultorio(p.base), bold: true },
             ' | Documento generado electrónicamente - Válido como prescripción médica',
           ],
         },
@@ -364,33 +367,32 @@ export function pdfCertificado(detalle: AtencionDetalle, ahora = new Date()): Do
     ),
     conLineaSuperior(
       ANCHO,
-      firma({
-        ancho: ANCHO,
-        tamano: T.pequeno,
-        lineas: [`Dr(a). ${nombreMedico(detalle)}`, ESPECIALIDAD],
-        margenSuperior: 4,
-      }),
+      // El certificado se firma a mano: espacio a la izquierda y sello a la derecha, alineados
+      firmasMedico(
+        [
+          {
+            imagen: null,
+            lineas: [`Dr(a). ${nombreMedico(detalle)}`, ESPECIALIDAD],
+          },
+          {
+            imagen: detalle.medico.sello,
+            lineas: [
+              { text: nombreMedico(detalle).toUpperCase(), bold: true },
+              ESPECIALIDAD,
+              `CI: ${detalle.medico.cedula}`,
+              ...(detalle.medico.codigoMedico ? [`Código: ${detalle.medico.codigoMedico}`] : []),
+            ],
+          },
+        ],
+        T.pequeno,
+      ),
       15,
     ),
-    {
-      stack: [
-        { stack: [lineaCentrada(216)], margin: [0, 0, 0, 4] },
-        { text: nombreMedico(detalle).toUpperCase(), bold: true, fontSize: 12 },
-        { text: ESPECIALIDAD, color: COLOR.gris },
-        { text: `CI: ${detalle.medico.cedula}`, color: COLOR.gris },
-        ...(detalle.medico.codigoMedico
-          ? [{ text: `Código: ${detalle.medico.codigoMedico}`, color: COLOR.gris }]
-          : []),
-      ],
-      alignment: 'center',
-      margin: [0, 30, 0, 0],
-      unbreakable: true,
-    },
     conLineaSuperior(ANCHO, {
       stack: [
         {
           text: [
-            `${datosEmpresa(p.base)} | `,
+            `${datosConsultorio(p.base)} | `,
             { text: 'Documento generado electrónicamente', bold: true },
           ],
         },

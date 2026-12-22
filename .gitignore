@@ -15,6 +15,11 @@ apps/api/src/generated/
 .env.*
 !.env.example
 
+# Firma y sello escaneados de los médicos (datos personales: nunca subirlos)
+apps/api/firmas/
+# Material de estudio de las capacitaciones (archivos subidos)
+apps/api/capacitaciones/
+
 # Registros y temporales
 *.log
 npm-debug.log*

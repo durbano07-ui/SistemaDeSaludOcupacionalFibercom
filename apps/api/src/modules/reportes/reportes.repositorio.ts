@@ -31,6 +31,8 @@ export interface ConteoMes {
   enfermedadProfesional: number;
   incidentes: number;
   accidentes: number;
+  gruposPrioritarios: number;
+  gruposVulnerables: number;
   primera: number;
   subsecuente: number;
 }
@@ -65,6 +67,8 @@ export class ReportesRepositorio {
              SUM(a.tipo_evento = 'enfermedad_profesional') AS enfermedad_profesional,
              SUM(a.tipo_evento = 'incidente_trabajo') AS incidentes,
              SUM(a.tipo_evento = 'accidente_trabajo') AS accidentes,
+             SUM(a.tipo_evento = 'grupo_prioritario') AS grupos_prioritarios,
+             SUM(a.tipo_evento = 'grupo_vulnerable') AS grupos_vulnerables,
              SUM(a.tipo_atencion = 'primera') AS primera,
              SUM(a.tipo_atencion = 'subsecuente') AS subsecuente
       FROM atencion a
@@ -79,6 +83,8 @@ export class ReportesRepositorio {
       enfermedadProfesional: n(r.enfermedad_profesional),
       incidentes: n(r.incidentes),
       accidentes: n(r.accidentes),
+      gruposPrioritarios: n(r.grupos_prioritarios),
+      gruposVulnerables: n(r.grupos_vulnerables),
       primera: n(r.primera),
       subsecuente: n(r.subsecuente),
     }));

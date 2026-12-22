@@ -26,6 +26,11 @@ export function configurarApp(app: INestApplication, entorno: Entorno): void {
   } else {
     app.use(helmetApi);
   }
+  // En el hosting la petición llega por el proxy local (Apache/Passenger en 127.0.0.1), que pone
+  // la IP real en X-Forwarded-For. Solo se cree esa cabecera si quien la envía es local: un
+  // cliente de fuera no puede falsear su IP. Sin esto, todas las sesiones salen con 127.0.0.1 y
+  // el límite de intentos de login se comparte entre todos los usuarios.
+  (app as NestExpressApplication).set('trust proxy', 'loopback');
   app.enableCors({ origin: entorno.CORS_ORIGIN, credentials: true });
   app.use(cookieParser());
   app.use(middlewareContexto);

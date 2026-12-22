@@ -55,6 +55,13 @@ export interface OpcionesPdf {
   marcaAgua?: string;
   /** Tamaño de letra base, en puntos. */
   tamano?: number;
+  /**
+   * Formatos con encabezado y pie propios en cada página (informe de capacitación): reemplazan el
+   * pie común. Los márgenes deben dejarles espacio.
+   */
+  encabezadoPagina?: (pagina: number, total: number) => Content;
+  piePagina?: (pagina: number, total: number) => Content;
+  margenes?: [number, number, number, number];
 }
 
 /**
@@ -70,7 +77,7 @@ export class PdfService {
     const definicion: TDocumentDefinitions = {
       pageSize: 'A4',
       pageOrientation: opciones.horizontal ? 'landscape' : 'portrait',
-      pageMargins: MARGENES,
+      pageMargins: opciones.margenes ?? MARGENES,
       info: { title: opciones.titulo, author: 'FIBERCOM ECUADOR', creator: 'SMO' },
       defaultStyle: {
         font: 'Roboto',
@@ -81,15 +88,18 @@ export class PdfService {
       ...(opciones.marcaAgua && {
         watermark: { text: opciones.marcaAgua, color: '#1d1d1b', opacity: 0.04, bold: true },
       }),
-      footer: (pagina: number, total: number) => ({
-        columns: [
-          { text: opciones.pie, width: '*' },
-          { text: `Página ${pagina} de ${total}`, width: 'auto' },
-        ],
-        margin: [mm(10), mm(6), mm(10), 0],
-        fontSize: 6,
-        color: '#525252',
-      }),
+      ...(opciones.encabezadoPagina && { header: opciones.encabezadoPagina }),
+      footer:
+        opciones.piePagina ??
+        ((pagina: number, total: number) => ({
+          columns: [
+            { text: opciones.pie, width: '*' },
+            { text: `Página ${pagina} de ${total}`, width: 'auto' },
+          ],
+          margin: [mm(10), mm(6), mm(10), 0],
+          fontSize: 6,
+          color: '#525252',
+        })),
       content: contenido,
     };
     return pdfmake.createPdf(definicion).getBuffer();

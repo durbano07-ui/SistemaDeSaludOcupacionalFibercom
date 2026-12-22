@@ -123,6 +123,9 @@ export const atencionDetalleSchema = z.object({
     apellidos: z.string(),
     cedula: z.string(),
     codigoMedico: z.string().nullable(),
+    /** Firma con sello, y sello solo, escaneados (data URI); null si no están cargados. */
+    firma: z.string().nullable(),
+    sello: z.string().nullable(),
   }),
   evolucion: z.object({
     codigo: z.string(),

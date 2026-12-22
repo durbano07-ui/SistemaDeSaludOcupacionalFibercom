@@ -648,7 +648,14 @@ function detalleAtencion(): AtencionDetalle {
       numeroHistoria: null,
       correo: 'luis.chimbo@fibercom.ec',
     },
-    medico: { nombres: 'Carlos', apellidos: 'Médico', cedula: '0200000016', codigoMedico: null },
+    medico: {
+      nombres: 'Carlos',
+      apellidos: 'Médico',
+      cedula: '0200000016',
+      codigoMedico: null,
+      firma: null,
+      sello: null,
+    },
     evolucion: {
       codigo: 'EVO-2',
       motivo: 'DOLOR LUMBAR',

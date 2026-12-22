@@ -162,6 +162,11 @@ export async function pedirSinRespuesta(ruta: string, opciones?: RequestInit): P
   await pedirRespuesta(ruta, opciones);
 }
 
+/** Archivo de la API como Blob (por ejemplo, una imagen que necesita el access token). */
+export async function pedirBlob(ruta: string): Promise<Blob> {
+  return (await pedirRespuesta(ruta)).blob();
+}
+
 /** Nombre del archivo de `Content-Disposition: attachment; filename="…"`. */
 function nombreDeArchivo(cabecera: string | null, porDefecto: string): string {
   const coincidencia = /filename="?([^";]+)"?/i.exec(cabecera ?? '');

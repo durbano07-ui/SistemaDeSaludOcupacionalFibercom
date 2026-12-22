@@ -320,6 +320,13 @@
 
 // ------------------------------------------------------------------ modales
 .smo-modal {
+  // El <form> que envuelve encabezado, cuerpo y pie no debe ser una fila más de la rejilla del
+  // contenedor: así el cuerpo conserva su altura máxima y se desplaza cuando no cabe.
+  .cds--modal-container > form,
+  .cds--modal-container-body > form {
+    display: contents;
+  }
+
   // Botones normales, alineados a la derecha
   .smo-modal__pie.cds--modal-footer {
     justify-content: flex-end;

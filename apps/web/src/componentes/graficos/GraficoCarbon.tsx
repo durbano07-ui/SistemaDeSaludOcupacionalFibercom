@@ -39,7 +39,11 @@ export default function GraficoCarbon({
     theme: 'white' as never,
     toolbar: { enabled: false },
     color: { scale: escalaColores(grupos) },
-    legend: { enabled: grupos.length > 1 || tipo === 'dona' },
+    legend: {
+      enabled: grupos.length > 1 || tipo === 'dona',
+      // Por defecto Carbon corta los nombres a 14 letras
+      truncation: { type: 'end_line' as never, threshold: 32, numCharacter: 30 },
+    },
     accessibility: { svgAriaLabel: ejeValores },
   };
 
@@ -78,9 +82,20 @@ export default function GraficoCarbon({
           options={{
             ...comunes,
             axes: {
-              left: { mapsTo: 'key', scaleType: 'labels' as never },
-              bottom: { mapsTo: 'value', title: ejeValores },
+              left: {
+                mapsTo: 'key',
+                scaleType: 'labels' as never,
+                // Nombres largos recortados; el tooltip los muestra completos
+                truncation: { type: 'end_line' as never, threshold: 28, numCharacter: 26 },
+              },
+              bottom: {
+                mapsTo: 'value',
+                title: ejeValores,
+                // Son conteos: sin marcas decimales cuando hay pocos casos
+                ticks: { formatter: (v: number | Date) => (Number.isInteger(v) ? String(v) : '') },
+              },
             },
+            bars: { maxWidth: 24 },
           }}
         />
       );
