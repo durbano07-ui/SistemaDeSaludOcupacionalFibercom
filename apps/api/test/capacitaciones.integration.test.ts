@@ -1,19 +1,29 @@
 import { access } from 'node:fs/promises';
 
-import type { INestApplication } from '@nestjs/common';
+import { BadGatewayException, type INestApplication } from '@nestjs/common';
 import {
+  calificacionesCapacitacionesSchema,
   capacitacionRespuestaSchema,
   fechaLocal,
+  horaLocalDeInstante,
+  itemPlanSchema,
   listaAnexosCapacitacionSchema,
+  listaAsistentesSchema,
   listaCapacitacionesSchema,
   listaPersonalCapacitacionSchema,
   listaTemasGuardadosSchema,
   type NuevaCapacitacionEntrada,
+  planAnualSchema,
+  reporteCapacitacionesSchema,
 } from '@smo/shared';
+import ExcelJS from 'exceljs';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { type Correo, CorreoService } from '../src/common/correo/correo.service.js';
 import { CARPETA_MATERIAL } from '../src/modules/capacitaciones/material-capacitacion.js';
+import { MoodleService } from '../src/modules/capacitaciones/moodle.service.js';
+import { RecordatoriosTarea } from '../src/modules/capacitaciones/recordatorios.tarea.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { cedulaNueva, crearApp, pacienteNuevo, token, usuarioSistema } from './apoyo-clinico.js';
 
@@ -193,7 +203,7 @@ describe('Capacitaciones (integración)', () => {
       .expect(404);
   });
 
-  it('edita y elimina subtemas (con su material)', async () => {
+  it('edita, agrega y elimina subtemas (con su material)', async () => {
     const cuerpo = datos();
     cuerpo.temas.push({ titulo: 'Rescate', descripcion: null, material: [], actividades: [] });
     const creada = capacitacionRespuestaSchema.parse((await crear(cuerpo, [pdf]).expect(201)).body);
@@ -225,12 +235,19 @@ describe('Capacitaciones (integración)', () => {
       .set('Authorization', `Bearer ${tokenMedico}`)
       .send({
         ...generales,
-        temas: [{ id: temas[1]!.id, titulo: 'Rescate en altura', descripcion: 'Práctica' }],
+        temas: [
+          { id: temas[1]!.id, titulo: 'Rescate en altura', descripcion: 'Práctica' },
+          { titulo: 'Primeros auxilios', descripcion: null },
+        ],
       })
       .expect(200);
-    const quedan = await prisma.capacitacionTema.findMany({ where: { idCapacitacion: creada.id } });
+    const quedan = await prisma.capacitacionTema.findMany({
+      where: { idCapacitacion: creada.id },
+      orderBy: { orden: 'asc' },
+    });
     expect(quedan.map((t) => [t.titulo, t.descripcion])).toEqual([
       ['Rescate en altura', 'Práctica'],
+      ['Primeros auxilios', null],
     ]);
     expect(await prisma.capacitacionMaterial.count({ where: { idTema: temas[0]!.id } })).toBe(0);
     expect(await existe(archivo)).toBe(false);
@@ -297,17 +314,32 @@ describe('Capacitaciones (integración)', () => {
       { campo: 'fecha', mensaje: 'La capacitación ya empezó: no se puede cambiar la fecha' },
     ]);
 
-    // El resto de los datos sí se edita.
+    // Tampoco la hora; el resto de los datos sí se edita.
+    const cambiarHora = await http()
+      .patch(`/api/v1/capacitaciones/${hoy}`)
+      .set('Authorization', `Bearer ${tokenMedico}`)
+      .send({ tema: 'Ya empezó', fecha: enDias(0), hora: '15:00', duracionMinutos: 60 })
+      .expect(400);
+    expect(cambiarHora.body.errores).toEqual([
+      { campo: 'hora', mensaje: 'La capacitación ya empezó: no se puede cambiar la hora' },
+    ]);
     await http()
       .patch(`/api/v1/capacitaciones/${hoy}`)
       .set('Authorization', `Bearer ${tokenMedico}`)
       .send({ tema: 'Ya empezó (editada)', fecha: enDias(0), duracionMinutos: 60, detalle: null })
       .expect(200);
 
-    // Una futura no se puede mover a hoy.
+    // Una futura no se puede mover a hoy; su hora sí cambia.
     const futura = capacitacionRespuestaSchema.parse(
-      (await crear(datos(), [pdf]).expect(201)).body,
+      (await crear(datos({ hora: '14:30' }), [pdf]).expect(201)).body,
     );
+    expect(futura.hora).toBe('14:30');
+    const otraHora = await http()
+      .patch(`/api/v1/capacitaciones/${futura.id}`)
+      .set('Authorization', `Bearer ${tokenMedico}`)
+      .send({ tema: futura.tema, fecha: futura.fecha, hora: '09:15', duracionMinutos: 90 })
+      .expect(200);
+    expect(otraHora.body.hora).toBe('09:15');
     const aHoy = await http()
       .patch(`/api/v1/capacitaciones/${futura.id}`)
       .set('Authorization', `Bearer ${tokenMedico}`)
@@ -375,5 +407,476 @@ describe('Capacitaciones (integración)', () => {
       .delete(`${ruta}/${anexos[1]!.id}`)
       .set('Authorization', `Bearer ${tokenMedico}`)
       .expect(204);
+  });
+
+  it('toma y corrige la asistencia desde el día de inicio', async () => {
+    const id = await capacitacionEn(enDias(0));
+    await prisma.capacitacionMatricula.createMany({
+      data: trabajadores.map((idUsuario) => ({ idCapacitacion: id, idUsuario })),
+    });
+    const ruta = `/api/v1/capacitaciones/${id}/asistencia`;
+    const tomar = (asistencia: object[], t = tokenApoyo) =>
+      http().put(ruta).set('Authorization', `Bearer ${t}`).send({ asistencia });
+    const [a, b] = trabajadores;
+
+    const antes = await http().get(ruta).set('Authorization', `Bearer ${tokenApoyo}`).expect(200);
+    expect(listaAsistentesSchema.parse(antes.body).map((p) => p.asistencia)).toEqual([null, null]);
+
+    // Faltan personas, sobran o se repiten
+    for (const ids of [[a], [a, a], [a, b, 999_999_999]]) {
+      const mal = await tomar(ids.map((x) => ({ id: x, asistencia: 'presente' }))).expect(400);
+      expect(mal.body.errores[0].campo).toBe('asistencia');
+    }
+    await tomar([{ id: a, asistencia: 'presente' }], tokenAdmin).expect(403);
+
+    const tomada = await tomar([
+      { id: a, asistencia: 'retraso' },
+      { id: b, asistencia: 'falta_justificada', observacion: ' Vacaciones ' },
+    ]).expect(200);
+    expect(capacitacionRespuestaSchema.parse(tomada.body)).toMatchObject({
+      matriculados: 2,
+      asistieron: 1,
+      avisos: [],
+    });
+    const despues = await http().get(ruta).set('Authorization', `Bearer ${tokenApoyo}`).expect(200);
+    expect(listaAsistentesSchema.parse(despues.body).find((p) => p.id === b)).toMatchObject({
+      asistencia: 'falta_justificada',
+      observacion: 'Vacaciones',
+    });
+
+    const corregida = await tomar([
+      { id: a, asistencia: 'retraso' },
+      { id: b, asistencia: 'presente' },
+    ]).expect(200);
+    expect(corregida.body.asistieron).toBe(2);
+
+    await http()
+      .get(`/api/v1/capacitaciones/${id}/informe`)
+      .set('Authorization', `Bearer ${tokenMedico}`)
+      .expect(200);
+  });
+
+  it('reporta las capacitaciones y la asistencia del año, también en Excel y PDF', async () => {
+    const id = await capacitacionEn(enDias(0));
+    await prisma.capacitacionMatricula.createMany({
+      data: trabajadores.map((idUsuario, i) => ({
+        idCapacitacion: id,
+        idUsuario,
+        asistencia: i === 0 ? ('presente' as const) : ('falta_injustificada' as const),
+        asistenciaObservacion: i === 0 ? null : 'Vacaciones',
+      })),
+    });
+    const anio = enDias(0).slice(0, 4);
+    const pedir = (ruta: string, t = tokenApoyo) =>
+      http()
+        .get(`/api/v1/capacitaciones/${ruta}`)
+        .set('Authorization', `Bearer ${t}`)
+        .buffer(true)
+        .parse((res, listo) => {
+          const partes: Buffer[] = [];
+          res.on('data', (p: Buffer) => partes.push(p));
+          res.on('end', () => listo(null, Buffer.concat(partes)));
+        });
+
+    const res = await pedir(`reporte?anio=${anio}`).expect(200);
+    const reporte = reporteCapacitacionesSchema.parse(JSON.parse(String(res.body)));
+    expect(reporte.capacitaciones.find((c) => c.id === id)).toMatchObject({
+      participantes: 2,
+      asistieron: 1,
+      faltaron: 1,
+      porcentaje: 50,
+    });
+    expect(reporte.ausencias.find((a) => a.idCapacitacion === id)).toMatchObject({
+      idPersona: trabajadores[1],
+      motivo: 'Vacaciones',
+    });
+
+    const excel = await pedir(`reporte/excel?anio=${anio}`).expect(200);
+    const libro = new ExcelJS.Workbook();
+    await libro.xlsx.load(excel.body);
+    expect(libro.worksheets.map((h) => h.name)).toEqual([
+      'Resumen por mes',
+      'Capacitaciones',
+      'Asistencia por persona',
+      'Ausencias',
+    ]);
+    const pdfReporte = await pedir(`reporte/pdf?anio=${anio}`).expect(200);
+    expect(pdfReporte.headers['content-disposition']).toContain(
+      `reporte-capacitaciones-${anio}.pdf`,
+    );
+    expect(String(pdfReporte.body.subarray(0, 5))).toBe('%PDF-');
+    // Un año sin capacitaciones también se genera
+    await pedir('reporte/pdf?anio=2001').expect(200);
+
+    await pedir('reporte?anio=x').expect(400);
+    await pedir(`reporte/word?anio=${anio}`).expect(400);
+    await pedir(`reporte?anio=${anio}`, tokenAdmin).expect(403);
+  });
+
+  it('antes del día de inicio no se toma la asistencia', async () => {
+    const id = await capacitacionEn(enDias(3));
+    const res = await http()
+      .put(`/api/v1/capacitaciones/${id}/asistencia`)
+      .set('Authorization', `Bearer ${tokenMedico}`)
+      .send({ asistencia: [{ id: trabajadores[0], asistencia: 'presente' }] })
+      .expect(409);
+    expect(res.body.detail).toBe('La asistencia se toma desde el día de la capacitación');
+  });
+
+  it('si Moodle falla, la asistencia queda guardada y se avisa', async () => {
+    const id = await capacitacionEn(enDias(0));
+    await prisma.capacitacion.update({
+      where: { idCapacitacion: id },
+      data: { idCursoMoodle: 7, matriculas: { create: { idUsuario: trabajadores[0]! } } },
+    });
+    const moodle = app.get(MoodleService);
+    vi.spyOn(moodle, 'configurado').mockReturnValue(true);
+    vi.spyOn(moodle, 'urlCurso').mockReturnValue('https://moodle.example.com/7');
+    vi.spyOn(moodle, 'pasarAsistencia').mockRejectedValue(
+      new BadGatewayException('Moodle no respondió.'),
+    );
+    try {
+      const res = await http()
+        .put(`/api/v1/capacitaciones/${id}/asistencia`)
+        .set('Authorization', `Bearer ${tokenMedico}`)
+        .send({ asistencia: [{ id: trabajadores[0], asistencia: 'presente' }] })
+        .expect(200);
+      expect(res.body).toMatchObject({ asistieron: 1, moodle: { estado: 'creado' } });
+      expect(res.body.avisos).toEqual([
+        'La asistencia se guardó aquí, pero no pasó a Moodle. Moodle no respondió. Vuelve a guardarla para reintentar.',
+      ]);
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('sin Moodle configurado se registra solo aquí', async () => {
+    const creada = capacitacionRespuestaSchema.parse(
+      (await crear(datos(), [pdf]).expect(201)).body,
+    );
+    expect(creada).toMatchObject({ moodle: { estado: 'no_configurado', url: null }, avisos: [] });
+    const ruta = `/api/v1/capacitaciones/${creada.id}`;
+    await http().post(`${ruta}/moodle`).set('Authorization', `Bearer ${tokenMedico}`).expect(503);
+    await http().post(`${ruta}/moodle`).set('Authorization', `Bearer ${tokenAdmin}`).expect(403);
+    await http().delete(ruta).set('Authorization', `Bearer ${tokenMedico}`).expect(204);
+  });
+
+  it('si Moodle falla queda pendiente, se reintenta y no se elimina a medias', async () => {
+    const moodle = app.get(MoodleService);
+    const caido = new BadGatewayException('Moodle no respondió.');
+    const url = 'https://moodle.example.com/7';
+    const guardar = vi.spyOn(moodle, 'guardarCurso').mockRejectedValue(caido);
+    const matricular = vi.spyOn(moodle, 'matricular').mockResolvedValue(['Aviso de matrícula']);
+    const profesor = vi.spyOn(moodle, 'asignarProfesor').mockResolvedValue([]);
+    const eliminar = vi.spyOn(moodle, 'eliminarCurso').mockRejectedValue(caido);
+    vi.spyOn(moodle, 'configurado').mockReturnValue(true);
+    vi.spyOn(moodle, 'urlCurso').mockReturnValue(url);
+    try {
+      const creada = capacitacionRespuestaSchema.parse(
+        (await crear(datos(), [pdf]).expect(201)).body,
+      );
+      expect(creada.moodle.estado).toBe('pendiente');
+      expect(creada.avisos).toEqual([
+        'Se guardó aquí, pero quedó pendiente en Moodle. Moodle no respondió.',
+      ]);
+      const ruta = `/api/v1/capacitaciones/${creada.id}`;
+      const conMedico = (r: request.Test) => r.set('Authorization', `Bearer ${tokenMedico}`);
+      await conMedico(http().post(`${ruta}/moodle`)).expect(502);
+
+      // Moodle devuelve la sección de cada subtema: 40, 41…
+      guardar.mockImplementation((curso) =>
+        Promise.resolve({
+          idCurso: 7,
+          avisos: [],
+          secciones: curso.subtemas.map((_, i) => 40 + i),
+        }),
+      );
+      const lista = await conMedico(http().post(`${ruta}/moodle`)).expect(200);
+      expect(lista.body).toMatchObject({
+        moodle: { estado: 'creado', url },
+        avisos: ['Aviso de matrícula'],
+      });
+      expect(matricular.mock.lastCall![2]).toHaveLength(2);
+      expect(profesor.mock.lastCall![2]).toMatchObject({ cedula: '0200000040' });
+
+      // Al editar, Moodle recibe qué subtemas cambiaron y no se vuelve a matricular
+      matricular.mockClear();
+      const [tema] = await prisma.capacitacionTema.findMany({
+        where: { idCapacitacion: creada.id },
+      });
+      const editada = await conMedico(http().patch(ruta))
+        .send({
+          tema: creada.tema,
+          fecha: creada.fecha,
+          duracionMinutos: 90,
+          detalle: null,
+          temas: [
+            { id: tema!.idTema, titulo: 'Otro título', descripcion: null },
+            { titulo: 'Agregado', descripcion: null },
+          ],
+        })
+        .expect(200);
+      expect(editada.body.moodle.estado).toBe('creado');
+      expect(guardar.mock.lastCall![0].subtemas).toEqual([
+        {
+          titulo: 'Otro título',
+          descripcion: null,
+          idSeccion: 40,
+          tituloAnterior: 'Equipos de protección',
+        },
+        { titulo: 'Agregado', descripcion: null, idSeccion: null, tituloAnterior: undefined },
+      ]);
+      expect(guardar.mock.lastCall![1]).toEqual([]);
+      const secciones = await prisma.capacitacionTema.findMany({
+        where: { idCapacitacion: creada.id },
+        orderBy: { orden: 'asc' },
+      });
+      expect(secciones.map((t) => t.idSeccionMoodle)).toEqual([40, 41]);
+      expect(matricular).not.toHaveBeenCalled();
+
+      await conMedico(http().delete(ruta)).expect(502);
+      expect(await prisma.capacitacion.count({ where: { idCapacitacion: creada.id } })).toBe(1);
+      eliminar.mockResolvedValue(undefined);
+      await conMedico(http().delete(ruta)).expect(204);
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
+  /** GET que devuelve el cuerpo tal cual (JSON, Excel o PDF). */
+  const descargar = (ruta: string, t = tokenApoyo) =>
+    http()
+      .get(`/api/v1/capacitaciones/${ruta}`)
+      .set('Authorization', `Bearer ${t}`)
+      .buffer(true)
+      .parse((res, listo) => {
+        const partes: Buffer[] = [];
+        res.on('data', (p: Buffer) => partes.push(p));
+        res.on('end', () => listo(null, Buffer.concat(partes)));
+      });
+
+  it('planifica, enlaza con la ejecutada, reporta y exporta el plan anual', async () => {
+    const anio = 2031;
+    const id = await capacitacionEn(`${anio}-03-10`);
+    const conApoyo = (r: request.Test) => r.set('Authorization', `Bearer ${tokenApoyo}`);
+    const punto = { anio, mes: 3, tema: 'Primeros auxilios', horasPlanificadas: 2 };
+
+    const creado = itemPlanSchema.parse(
+      (await conApoyo(http().post('/api/v1/capacitaciones/plan')).send(punto).expect(201)).body,
+    );
+    expect(creado).toMatchObject({ estado: 'pendiente', dirigidoA: null, capacitacion: null });
+    const otro = itemPlanSchema.parse(
+      (
+        await conApoyo(http().post('/api/v1/capacitaciones/plan'))
+          .send({ ...punto, mes: 5, tema: 'Ergonomía', dirigidoA: 'Técnicos' })
+          .expect(201)
+      ).body,
+    );
+
+    // Se enlaza con la capacitación de marzo: todavía no llega, queda programada
+    const enlazado = await conApoyo(http().patch(`/api/v1/capacitaciones/plan/${creado.id}`))
+      .send({ ...punto, idCapacitacion: id })
+      .expect(200);
+    expect(enlazado.body).toMatchObject({
+      estado: 'programada',
+      capacitacion: { id, fecha: `${anio}-03-10`, minutos: 60 },
+    });
+    // La misma capacitación no cumple dos puntos, ni uno de otro año
+    const repetida = await conApoyo(http().patch(`/api/v1/capacitaciones/plan/${otro.id}`))
+      .send({ ...punto, mes: 5, tema: 'Ergonomía', idCapacitacion: id })
+      .expect(400);
+    expect(repetida.body.errores[0].campo).toBe('idCapacitacion');
+    await conApoyo(http().post('/api/v1/capacitaciones/plan'))
+      .send({ ...punto, anio: anio + 1, idCapacitacion: id })
+      .expect(400);
+    await conApoyo(http().post('/api/v1/capacitaciones/plan'))
+      .send({ ...punto, mes: 13 })
+      .expect(400);
+
+    const plan = planAnualSchema.parse(
+      JSON.parse(String((await descargar(`plan?anio=${anio}`).expect(200)).body)),
+    );
+    expect(plan.totales).toMatchObject({ planificadas: 2, programadas: 1, pendientes: 1 });
+    expect(plan.items.map((i) => i.tema)).toEqual(['Primeros auxilios', 'Ergonomía']);
+    expect(plan.noPlanificadas).toEqual([]);
+
+    const excel = await descargar(`plan/excel?anio=${anio}`).expect(200);
+    const libro = new ExcelJS.Workbook();
+    await libro.xlsx.load(excel.body);
+    expect(libro.worksheets.map((h) => h.name)).toEqual(['Avance por mes', 'Plan']);
+    const pdf = await descargar(`plan/pdf?anio=${anio}`).expect(200);
+    expect(String(pdf.body.subarray(0, 5))).toBe('%PDF-');
+    await descargar('plan/pdf?anio=2002').expect(200);
+
+    // Al eliminar la capacitación, el punto del plan queda sin enlazar
+    await prisma.capacitacion.delete({ where: { idCapacitacion: id } });
+    const sinEnlace = planAnualSchema.parse(
+      JSON.parse(String((await descargar(`plan?anio=${anio}`).expect(200)).body)),
+    );
+    expect(sinEnlace.items[0]!.capacitacion).toBeNull();
+
+    await conApoyo(http().delete(`/api/v1/capacitaciones/plan/${creado.id}`)).expect(204);
+    await conApoyo(http().delete(`/api/v1/capacitaciones/plan/${creado.id}`)).expect(404);
+    await http()
+      .post('/api/v1/capacitaciones/plan')
+      .set('Authorization', `Bearer ${tokenAdmin}`)
+      .send(punto)
+      .expect(403);
+    await prisma.capacitacionPlan.deleteMany({ where: { anio } });
+  });
+
+  it('reporta las notas de Moodle sobre 10, también en Excel', async () => {
+    const anio = 2032;
+    const id = await capacitacionEn(`${anio}-04-02`);
+    const sinNotas = await capacitacionEn(`${anio}-05-02`);
+    await prisma.capacitacion.updateMany({
+      where: { idCapacitacion: { in: [id, sinNotas] } },
+      data: { idCursoMoodle: 70 },
+    });
+    await prisma.capacitacion.update({
+      where: { idCapacitacion: sinNotas },
+      data: { idCursoMoodle: 71 },
+    });
+    await prisma.capacitacionMatricula.createMany({
+      data: trabajadores.map((idUsuario) => ({ idCapacitacion: id, idUsuario })),
+    });
+    const [uno] = await prisma.usuario.findMany({
+      where: { idUsuario: trabajadores[0] },
+      select: { cedula: true },
+    });
+
+    const moodle = app.get(MoodleService);
+    expect(
+      calificacionesCapacitacionesSchema.parse(
+        JSON.parse(String((await descargar(`calificaciones?anio=${anio}`).expect(200)).body)),
+      ),
+    ).toMatchObject({ moodle: false, personas: [] });
+    try {
+      vi.spyOn(moodle, 'configurado').mockReturnValue(true);
+      vi.spyOn(moodle, 'cuentasDe').mockResolvedValue(new Map([[uno!.cedula, 501]]));
+      vi.spyOn(moodle, 'calificaciones').mockImplementation((idCurso) =>
+        Promise.resolve(
+          idCurso === 70
+            ? {
+                items: [
+                  { id: 1, nombre: 'Evaluación' },
+                  { id: 2, nombre: 'Tarea' },
+                ],
+                notas: new Map([
+                  [
+                    501,
+                    {
+                      items: new Map([
+                        [1, 8],
+                        [2, null],
+                      ]),
+                      total: 8.5,
+                    },
+                  ],
+                ]),
+              }
+            : { items: [], notas: new Map() },
+        ),
+      );
+      const res = await descargar(`calificaciones?anio=${anio}`).expect(200);
+      const datos = calificacionesCapacitacionesSchema.parse(JSON.parse(String(res.body)));
+      expect(datos.capacitaciones).toEqual([
+        {
+          id,
+          tema: 'Ya empezó',
+          fecha: `${anio}-04-02`,
+          items: [
+            { id: 1, nombre: 'Evaluación' },
+            { id: 2, nombre: 'Tarea' },
+          ],
+        },
+      ]);
+      expect(datos.sinEvaluaciones.map((c) => c.id)).toEqual([sinNotas]);
+      const notas = new Map(datos.personas.map((p) => [p.id, p.notas[id]]));
+      expect(notas.get(trabajadores[0]!)).toEqual({ items: { 1: 8, 2: null }, promedio: 8.5 });
+      // Sin cuenta en Moodle: matriculado, sin notas
+      expect(notas.get(trabajadores[1]!)).toEqual({ items: { 1: null, 2: null }, promedio: null });
+
+      const excel = await descargar(`calificaciones/excel?anio=${anio}`).expect(200);
+      expect(excel.headers['content-disposition']).toContain(
+        `calificaciones-capacitaciones-${anio}.xlsx`,
+      );
+      const libro = new ExcelJS.Workbook();
+      await libro.xlsx.load(excel.body);
+      expect(libro.worksheets.map((h) => h.name)).toEqual(['1. Ya empezó', 'Promedio general']);
+      const filas = (nombre: string) =>
+        libro
+          .getWorksheet(nombre)!
+          .getSheetValues()
+          .map((f) => (Array.isArray(f) ? f.slice(1) : []));
+      expect(
+        filas('1. Ya empezó').some((f) => f.includes('Evaluación') && f.includes('Promedio')),
+      ).toBe(true);
+      expect(filas('1. Ya empezó').some((f) => f.includes(8) && f.includes(8.5))).toBe(true);
+      expect(filas('Promedio general').some((f) => f.includes('Promedio general'))).toBe(true);
+    } finally {
+      vi.restoreAllMocks();
+      await prisma.capacitacion.deleteMany({ where: { idCapacitacion: { in: [id, sinNotas] } } });
+    }
+    await descargar(`calificaciones?anio=${anio}`, tokenAdmin).expect(403);
+  });
+
+  it('recuerda por correo la capacitación el día anterior y el mismo día, una sola vez', async () => {
+    // Empieza en 5 horas (redondeado al minuto)
+    const inicio = new Date(Math.ceil((Date.now() + 5 * 3_600_000) / 60_000) * 60_000);
+    const [fecha, hora] = horaLocalDeInstante(inicio).split('T') as [string, string];
+    const id = await capacitacionEn(fecha);
+    await prisma.capacitacion.update({
+      where: { idCapacitacion: id },
+      data: { tema: 'Recordatorio', hora: new Date(`1970-01-01T${hora}:00.000Z`) },
+    });
+    await prisma.capacitacionMatricula.createMany({
+      data: trabajadores.map((idUsuario) => ({ idCapacitacion: id, idUsuario })),
+    });
+    // Solo quien tiene correo lo recibe
+    const para = `recordatorio-${id}@example.com`;
+    await prisma.usuario.update({ where: { idUsuario: trabajadores[0] }, data: { correo: para } });
+
+    const tarea = app.get(RecordatoriosTarea);
+    const correo = app.get(CorreoService);
+    const enviados: Correo[] = [];
+    try {
+      vi.spyOn(correo, 'configurado').mockReturnValue(true);
+      vi.spyOn(correo, 'enviar').mockImplementation((c) => {
+        enviados.push(c);
+        return Promise.resolve();
+      });
+      const propios = () => enviados.filter((c) => c.asunto.includes('«Recordatorio»'));
+
+      await tarea.enviar();
+      const dia = propios();
+      expect(dia.map((c) => c.para)).toEqual([para]);
+      expect(dia[0]!.asunto).toMatch(
+        /^Recordatorio: capacitación «Recordatorio» (hoy|mañana) a las \d\d:\d\d$/,
+      );
+      expect(dia[0]!.texto).toContain(`Hora de inicio: ${hora}`);
+
+      // Ya enviado: no se repite
+      await tarea.enviar();
+      expect(propios()).toHaveLength(dia.length);
+
+      // A una hora del inicio va el del mismo día, y tampoco se repite
+      const unaHoraAntes = new Date(inicio.getTime() - 3_600_000);
+      await tarea.enviar(unaHoraAntes);
+      await tarea.enviar(unaHoraAntes);
+      expect(propios()).toHaveLength(dia.length * 2);
+      const guardada = await prisma.capacitacion.findUniqueOrThrow({
+        where: { idCapacitacion: id },
+      });
+      expect(guardada.recordatorioDia).not.toBeNull();
+      expect(guardada.recordatorioHora).not.toBeNull();
+    } finally {
+      vi.restoreAllMocks();
+      await prisma.capacitacion.delete({ where: { idCapacitacion: id } });
+      await prisma.usuario.update({
+        where: { idUsuario: trabajadores[0] },
+        data: { correo: null },
+      });
+    }
   });
 });

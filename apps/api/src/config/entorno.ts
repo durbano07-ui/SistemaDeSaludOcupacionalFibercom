@@ -55,6 +55,17 @@ export const entornoSchema = z.object({
   SMTP_CONTRASENA: z.string().min(1).optional(),
   /** Remitente, por ejemplo: FIBERCOM Medicina Ocupacional <medicina@fibercom.ec> */
   CORREO_REMITENTE: z.string().min(1).optional(),
+
+  /**
+   * Moodle de las capacitaciones: dirección y token de su servicio web. Sin ellos, las
+   * capacitaciones se registran solo en este sistema.
+   */
+  MOODLE_URL: z.url({ protocol: /^https?$/ }).optional(),
+  MOODLE_TOKEN: z.string().min(1).optional(),
+  /** Categoría donde se crean los cursos y roles con los que se matricula (ids de Moodle). */
+  MOODLE_CATEGORIA: z.coerce.number().int().positive().default(1),
+  MOODLE_ROL_ESTUDIANTE: z.coerce.number().int().positive().default(5),
+  MOODLE_ROL_PROFESOR: z.coerce.number().int().positive().default(3),
 });
 
 export type Entorno = z.infer<typeof entornoSchema>;

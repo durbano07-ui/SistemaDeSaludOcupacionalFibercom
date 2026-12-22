@@ -19,13 +19,8 @@ import { useState } from 'react';
 
 import { usePersonalCapacitacion } from '../lib/consultas-capacitaciones';
 import { plural } from '../lib/plural';
+import { normalizar } from '../lib/texto';
 import { EstadoError } from './EstadoError';
-
-const normalizar = (texto: string) =>
-  texto
-    .normalize('NFD')
-    .replace(/\p{Diacritic}/gu, '')
-    .toLocaleLowerCase('es');
 
 const unicos = (lista: string[]) => [...new Set(lista)].sort((a, b) => a.localeCompare(b, 'es'));
 
@@ -46,7 +41,7 @@ export function MatriculaPersonal({
 
   if (consulta.isPending) {
     return (
-      <DataTableSkeleton columnCount={4} rowCount={5} showHeader={false} showToolbar={false} />
+      <DataTableSkeleton columnCount={3} rowCount={5} showHeader={false} showToolbar={false} />
     );
   }
   if (consulta.isError) {
@@ -159,7 +154,6 @@ export function MatriculaPersonal({
               </TableHeader>
               <TableHeader>Apellidos y nombres</TableHeader>
               <TableHeader>Base</TableHeader>
-              <TableHeader>Cargo</TableHeader>
             </TableRow>
           </TableHead>
           <TableBody>
@@ -185,7 +179,6 @@ export function MatriculaPersonal({
                     )}
                   </TableCell>
                   <TableCell>{p.base}</TableCell>
-                  <TableCell>{p.cargo}</TableCell>
                 </TableRow>
               );
             })}

@@ -1,11 +1,16 @@
 import {
   BadRequestException,
   ConflictException,
+  HttpException,
   Injectable,
+  Logger,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import {
   type AnexoCapacitacion,
+  type AsistenteCapacitacion,
+  asistio,
   type Capacitacion,
   type CapacitacionEdicion,
   capacitacionIniciada,
@@ -13,6 +18,7 @@ import {
   type NuevaCapacitacion,
   type PersonalCapacitacion,
   type TemaGuardado,
+  type TomaAsistencia,
 } from '@smo/shared';
 
 import { aFechaSql, deFechaSql } from '../../common/fechas.js';
@@ -36,6 +42,24 @@ import {
   validarArchivos,
   validarFotos,
 } from './material-capacitacion.js';
+import {
+  type MarcaAsistencia,
+  MENSAJE_SIN_MOODLE,
+  MoodleService,
+  type PersonaMoodle,
+  type SubtemasEliminados,
+} from './moodle.service.js';
+
+/** Cambios de los subtemas en una edición: así se ubica y se renombra su sección en Moodle. */
+interface CambiosSubtemas {
+  /** Id del subtema → el título que tenía. */
+  renombrados: Map<number, string>;
+  eliminados: SubtemasEliminados;
+}
+
+/** Columnas TIME: Prisma las representa como Date del 1970-01-01 en UTC. */
+export const deHoraSql = (hora: Date) => hora.toISOString().slice(11, 16);
+const aHoraSql = (hora: string) => new Date(`1970-01-01T${hora}:00.000Z`);
 
 const MODULO = 'capacitaciones';
 const ENTIDAD = 'capacitacion';
@@ -43,31 +67,75 @@ const ENTIDAD = 'capacitacion';
 const SELECCION = {
   idCapacitacion: true,
   fecha: true,
+  hora: true,
   tema: true,
   duracionMinutos: true,
   detalle: true,
+  idCursoMoodle: true,
   registradoEn: true,
   registradoPor: { select: { nombres: true, apellidos: true } },
-  _count: { select: { matriculas: true } },
+  matriculas: { select: { asistencia: true } },
 } satisfies Prisma.CapacitacionSelect;
+
+const SELECCION_ASISTENTES = {
+  select: {
+    asistencia: true,
+    asistenciaObservacion: true,
+    usuario: {
+      select: {
+        idUsuario: true,
+        nombres: true,
+        apellidos: true,
+        cedula: true,
+        cargo: { select: { nombre: true } },
+      },
+    },
+  },
+  orderBy: [{ usuario: { apellidos: 'asc' } }, { usuario: { nombres: 'asc' } }],
+} satisfies Prisma.Capacitacion$matriculasArgs;
+
+type FilaAsistente = Prisma.CapacitacionMatriculaGetPayload<{
+  select: (typeof SELECCION_ASISTENTES)['select'];
+}>;
+
+const aAsistente = (m: FilaAsistente): AsistenteCapacitacion => ({
+  id: m.usuario.idUsuario,
+  nombres: m.usuario.nombres,
+  apellidos: m.usuario.apellidos,
+  cedula: m.usuario.cedula,
+  cargo: m.usuario.cargo.nombre,
+  asistencia: m.asistencia,
+  observacion: m.asistenciaObservacion,
+});
+
+const PERSONA_MOODLE = {
+  cedula: true,
+  nombres: true,
+  apellidos: true,
+  correo: true,
+} satisfies Prisma.UsuarioSelect;
 
 type Fila = Prisma.CapacitacionGetPayload<{ select: typeof SELECCION }>;
 
-function aRespuesta(c: Fila): Capacitacion {
+function datosDe(c: Fila): Omit<Capacitacion, 'moodle' | 'avisos'> {
   return {
     id: c.idCapacitacion,
     fecha: deFechaSql(c.fecha),
+    hora: deHoraSql(c.hora),
     tema: c.tema,
     duracionMinutos: c.duracionMinutos,
     detalle: c.detalle,
-    matriculados: c._count.matriculas,
+    matriculados: c.matriculas.length,
+    asistieron: c.matriculas.some((m) => m.asistencia)
+      ? c.matriculas.filter((m) => asistio(m.asistencia)).length
+      : null,
     registradoPor: `${c.registradoPor.nombres} ${c.registradoPor.apellidos}`,
     registradoEn: c.registradoEn.toISOString(),
   };
 }
 
 /** Días [desde, hasta) del año o del mes pedido (columna DATE). */
-function rango({ anio, mes }: FiltrosCapacitaciones): { gte: Date; lt: Date } {
+export function rango({ anio, mes }: FiltrosCapacitaciones): { gte: Date; lt: Date } {
   const dos = (n: number) => String(n).padStart(2, '0');
   if (!mes) return { gte: aFechaSql(`${anio}-01-01`), lt: aFechaSql(`${anio + 1}-01-01`) };
   const siguiente = mes === 12 ? `${anio + 1}-01-01` : `${anio}-${dos(mes + 1)}-01`;
@@ -76,11 +144,300 @@ function rango({ anio, mes }: FiltrosCapacitaciones): { gte: Date; lt: Date } {
 
 @Injectable()
 export class CapacitacionesService {
+  private readonly logger = new Logger(CapacitacionesService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditoria: AuditoriaService,
     private readonly pdf: PdfService,
+    private readonly moodle: MoodleService,
   ) {}
+
+  private aRespuesta(c: Fila, avisos: string[] = []): Capacitacion {
+    const url = c.idCursoMoodle && this.moodle.urlCurso(c.idCursoMoodle);
+    return {
+      ...datosDe(c),
+      moodle: !this.moodle.configurado()
+        ? { estado: 'no_configurado', url: null }
+        : url
+          ? { estado: 'creado', url }
+          : { estado: 'pendiente', url: null },
+      avisos,
+    };
+  }
+
+  /**
+   * Crea o completa el curso de Moodle. `id_curso_moodle` solo se guarda cuando todo salió bien: sin
+   * él, la capacitación está pendiente y se puede reintentar (no duplica nada).
+   */
+  async sincronizar(id: number): Promise<Capacitacion> {
+    if (!this.moodle.configurado()) throw new ServiceUnavailableException(MENSAJE_SIN_MOODLE);
+    await this.existe(id);
+    const avisos = await this.llevarAMoodle(id, { matricular: true });
+    const c = await this.prisma.capacitacion.findUniqueOrThrow({
+      where: { idCapacitacion: id },
+      select: SELECCION,
+    });
+    await this.auditoria.registrar({
+      modulo: MODULO,
+      accion: 'actualizar',
+      entidad: ENTIDAD,
+      idEntidad: id,
+      valorNuevo: { idCursoMoodle: c.idCursoMoodle },
+      descripcion: `Crear en Moodle la capacitación ${c.tema}`,
+    });
+    return this.aRespuesta(c, avisos);
+  }
+
+  private async llevarAMoodle(
+    id: number,
+    opciones: { matricular: boolean; cambios?: CambiosSubtemas },
+  ): Promise<string[]> {
+    const c = await this.prisma.capacitacion.findUniqueOrThrow({
+      where: { idCapacitacion: id },
+      select: {
+        tema: true,
+        fecha: true,
+        hora: true,
+        duracionMinutos: true,
+        detalle: true,
+        temas: {
+          select: { idTema: true, titulo: true, descripcion: true, idSeccionMoodle: true },
+          orderBy: { orden: 'asc' },
+        },
+        registradoPor: { select: PERSONA_MOODLE },
+        matriculas: {
+          select: {
+            asistencia: true,
+            asistenciaObservacion: true,
+            usuario: { select: PERSONA_MOODLE },
+          },
+        },
+      },
+    });
+    const { idCurso, avisos, secciones } = await this.moodle.guardarCurso(
+      {
+        idCapacitacion: id,
+        tema: c.tema,
+        fecha: deFechaSql(c.fecha),
+        hora: deHoraSql(c.hora),
+        duracionMinutos: c.duracionMinutos,
+        detalle: c.detalle,
+        subtemas: c.temas.map((t) => ({
+          titulo: t.titulo,
+          descripcion: t.descripcion,
+          idSeccion: t.idSeccionMoodle,
+          tituloAnterior: opciones.cambios?.renombrados.get(t.idTema),
+        })),
+      },
+      opciones.cambios?.eliminados,
+    );
+    // Las secciones recién creadas, o las que se volvieron a crear porque se borraron en Moodle
+    const nuevas = c.temas.flatMap((t, i) =>
+      t.idSeccionMoodle === secciones[i] ? [] : [{ idTema: t.idTema, idSeccion: secciones[i]! }],
+    );
+    if (nuevas.length > 0) {
+      await this.prisma.$transaction(
+        nuevas.map(({ idTema, idSeccion }) =>
+          this.prisma.capacitacionTema.update({
+            where: { idTema },
+            data: { idSeccionMoodle: idSeccion },
+          }),
+        ),
+      );
+    }
+    if (opciones.matricular) {
+      const fecha = deFechaSql(c.fecha);
+      // Uno después del otro: quien registra puede estar también en la lista, y es una sola cuenta
+      avisos.push(...(await this.moodle.asignarProfesor(idCurso, fecha, c.registradoPor)));
+      avisos.push(
+        ...(await this.moodle.matricular(
+          idCurso,
+          fecha,
+          c.matriculas.map((m) => m.usuario),
+        )),
+      );
+      // La que se tomó mientras el curso estaba pendiente
+      const marcas = c.matriculas.flatMap((m) =>
+        m.asistencia
+          ? [
+              {
+                persona: m.usuario,
+                asistencia: m.asistencia,
+                observacion: m.asistenciaObservacion,
+              },
+            ]
+          : [],
+      );
+      if (marcas.length > 0) {
+        avisos.push(...(await this.pasarAsistencia(idCurso, c, marcas, c.registradoPor)));
+      }
+    }
+    await this.prisma.capacitacion.update({
+      where: { idCapacitacion: id },
+      data: { idCursoMoodle: idCurso },
+    });
+    return avisos;
+  }
+
+  /** Copia la asistencia en Moodle. Si falla, aquí ya está guardada: solo se avisa. */
+  private async pasarAsistencia(
+    idCurso: number,
+    c: { fecha: Date; hora: Date; duracionMinutos: number },
+    marcas: MarcaAsistencia[],
+    tomadaPor: PersonaMoodle,
+  ): Promise<string[]> {
+    try {
+      return await this.moodle.pasarAsistencia(
+        idCurso,
+        { fecha: deFechaSql(c.fecha), hora: deHoraSql(c.hora), duracionMinutos: c.duracionMinutos },
+        marcas,
+        tomadaPor,
+      );
+    } catch (error) {
+      this.logger.error(`Asistencia del curso ${idCurso} sin pasar a Moodle: ${String(error)}`);
+      return [
+        `La asistencia se guardó aquí, pero no pasó a Moodle. ${error instanceof HttpException ? error.message : ''} Vuelve a guardarla para reintentar.`,
+      ];
+    }
+  }
+
+  /** Personal matriculado, por apellidos, con su asistencia. */
+  async asistencia(id: number): Promise<AsistenteCapacitacion[]> {
+    const c = await this.prisma.capacitacion.findUnique({
+      where: { idCapacitacion: id },
+      select: { matriculas: SELECCION_ASISTENTES },
+    });
+    if (!c) throw new NotFoundException('La capacitación no existe');
+    return c.matriculas.map(aAsistente);
+  }
+
+  /** Guarda la asistencia de todos los matriculados y la pasa a Moodle. */
+  async tomarAsistencia(
+    id: number,
+    { asistencia }: TomaAsistencia,
+    idUsuario: number,
+  ): Promise<Capacitacion> {
+    const c = await this.prisma.capacitacion.findUnique({
+      where: { idCapacitacion: id },
+      select: {
+        tema: true,
+        fecha: true,
+        hora: true,
+        duracionMinutos: true,
+        idCursoMoodle: true,
+        matriculas: {
+          select: {
+            idUsuario: true,
+            asistencia: true,
+            asistenciaObservacion: true,
+            usuario: { select: PERSONA_MOODLE },
+          },
+        },
+      },
+    });
+    if (!c) throw new NotFoundException('La capacitación no existe');
+    if (!capacitacionIniciada(deFechaSql(c.fecha))) {
+      throw new ConflictException('La asistencia se toma desde el día de la capacitación');
+    }
+    const marcas = new Map(asistencia.map((a) => [a.id, a]));
+    if (
+      marcas.size !== asistencia.length ||
+      marcas.size !== c.matriculas.length ||
+      c.matriculas.some((m) => !marcas.has(m.idUsuario))
+    ) {
+      throw new BadRequestException({
+        message: 'Los datos enviados no son válidos',
+        errores: [
+          { campo: 'asistencia', mensaje: 'La lista no coincide con el personal matriculado' },
+        ],
+      });
+    }
+
+    const cambian = c.matriculas.filter((m) => {
+      const nueva = marcas.get(m.idUsuario)!;
+      return m.asistencia !== nueva.asistencia || m.asistenciaObservacion !== nueva.observacion;
+    });
+    if (cambian.length > 0) {
+      await this.prisma.$transaction(
+        cambian.map((m) => {
+          const nueva = marcas.get(m.idUsuario)!;
+          return this.prisma.capacitacionMatricula.update({
+            where: { idCapacitacion_idUsuario: { idCapacitacion: id, idUsuario: m.idUsuario } },
+            data: { asistencia: nueva.asistencia, asistenciaObservacion: nueva.observacion },
+          });
+        }),
+      );
+      await this.auditoria.registrar({
+        modulo: MODULO,
+        accion: 'actualizar',
+        entidad: ENTIDAD,
+        idEntidad: id,
+        valorAnterior: {
+          asistencia: cambian.map((m) => ({
+            id: m.idUsuario,
+            asistencia: m.asistencia,
+            observacion: m.asistenciaObservacion,
+          })),
+        },
+        valorNuevo: { asistencia: cambian.map((m) => marcas.get(m.idUsuario)!) },
+        descripcion: `Tomar asistencia de la capacitación ${c.tema}`,
+      });
+    }
+
+    let avisos: string[] = [];
+    if (this.moodle.configurado()) {
+      avisos = c.idCursoMoodle
+        ? await this.pasarAsistencia(
+            c.idCursoMoodle,
+            c,
+            c.matriculas.map((m) => {
+              const { asistencia, observacion } = marcas.get(m.idUsuario)!;
+              return { persona: m.usuario, asistencia, observacion };
+            }),
+            await this.prisma.usuario.findUniqueOrThrow({
+              where: { idUsuario },
+              select: PERSONA_MOODLE,
+            }),
+          )
+        : ['Pasará a Moodle cuando se cree su curso.'];
+    }
+    const actual = await this.prisma.capacitacion.findUniqueOrThrow({
+      where: { idCapacitacion: id },
+      select: SELECCION,
+    });
+    return this.aRespuesta(actual, avisos);
+  }
+
+  /**
+   * Tras guardar aquí: si Moodle falla, el cambio no se pierde; la capacitación queda pendiente y
+   * se avisa.
+   */
+  private async intentarMoodle(
+    c: Fila,
+    opciones: { matricular: boolean; cambios?: CambiosSubtemas },
+  ): Promise<Capacitacion> {
+    if (!this.moodle.configurado()) return this.aRespuesta(c);
+    const id = c.idCapacitacion;
+    let avisos: string[];
+    try {
+      avisos = await this.llevarAMoodle(id, opciones);
+    } catch (error) {
+      this.logger.error(`Capacitación ${id} pendiente en Moodle: ${String(error)}`);
+      await this.prisma.capacitacion.update({
+        where: { idCapacitacion: id },
+        data: { idCursoMoodle: null },
+      });
+      avisos = [
+        `Se guardó aquí, pero quedó pendiente en Moodle. ${error instanceof HttpException ? error.message : ''}`.trim(),
+      ];
+    }
+    const actual = await this.prisma.capacitacion.findUniqueOrThrow({
+      where: { idCapacitacion: id },
+      select: SELECCION,
+    });
+    return this.aRespuesta(actual, avisos);
+  }
 
   /** Informe de capacitación en PDF: datos, temas tratados, firma de quien lo genera y fotos. */
   async informe(id: number, idUsuario: number): Promise<{ contenido: Buffer; nombre: string }> {
@@ -89,9 +446,10 @@ export class CapacitacionesService {
       select: {
         tema: true,
         fecha: true,
+        hora: true,
         duracionMinutos: true,
         detalle: true,
-        _count: { select: { matriculas: true } },
+        matriculas: SELECCION_ASISTENTES,
         temas: { select: { titulo: true }, orderBy: { orden: 'asc' } },
         anexos: { select: { archivo: true }, orderBy: { idAnexo: 'asc' } },
       },
@@ -114,9 +472,10 @@ export class CapacitacionesService {
       contenidoInforme({
         tema: c.tema,
         fecha,
+        hora: deHoraSql(c.hora),
         duracionMinutos: c.duracionMinutos,
         detalle: c.detalle,
-        participantes: c._count.matriculas,
+        asistentes: c.matriculas.map(aAsistente),
         subtemas: c.temas.map((t) => t.titulo),
         elaboradoPor: usuario && {
           nombre: `${usuario.nombres} ${usuario.apellidos}`,
@@ -150,7 +509,7 @@ export class CapacitacionesService {
       select: SELECCION,
       orderBy: [{ fecha: 'desc' }, { idCapacitacion: 'desc' }],
     });
-    return filas.map(aRespuesta);
+    return filas.map((c) => this.aRespuesta(c));
   }
 
   /** Personal activo, el que se puede matricular. */
@@ -188,11 +547,13 @@ export class CapacitacionesService {
     await this.validarPersonal(datos.personal);
 
     const guardados = await guardarArchivos(archivos);
+    let creada: Fila;
     try {
-      const creada = await this.prisma.capacitacion.create({
+      creada = await this.prisma.capacitacion.create({
         data: {
           tema: datos.tema,
           fecha: aFechaSql(datos.fecha),
+          hora: aHoraSql(datos.hora),
           duracionMinutos: datos.duracionMinutos,
           detalle: datos.detalle,
           idUsuarioRegistro: idUsuario,
@@ -228,28 +589,29 @@ export class CapacitacionesService {
         },
         select: SELECCION,
       });
-
-      await this.auditoria.registrar({
-        modulo: MODULO,
-        accion: 'crear',
-        entidad: ENTIDAD,
-        idEntidad: creada.idCapacitacion,
-        valorNuevo: {
-          tema: datos.tema,
-          fecha: datos.fecha,
-          duracionMinutos: datos.duracionMinutos,
-          temas: datos.temas.length,
-          matriculados: datos.personal.length,
-        },
-        descripcion: `Crear capacitación ${datos.tema}`,
-      });
-
-      return aRespuesta(creada);
     } catch (error) {
       // Sin registro en la base, los archivos quedarían huérfanos.
       await borrarArchivos(guardados.map((g) => g.archivo));
       throw error;
     }
+
+    await this.auditoria.registrar({
+      modulo: MODULO,
+      accion: 'crear',
+      entidad: ENTIDAD,
+      idEntidad: creada.idCapacitacion,
+      valorNuevo: {
+        tema: datos.tema,
+        fecha: datos.fecha,
+        hora: datos.hora,
+        duracionMinutos: datos.duracionMinutos,
+        temas: datos.temas.length,
+        matriculados: datos.personal.length,
+      },
+      descripcion: `Crear capacitación ${datos.tema}`,
+    });
+
+    return this.intentarMoodle(creada, { matricular: true });
   }
 
   /** Subtemas de una capacitación, en orden. */
@@ -282,8 +644,10 @@ export class CapacitacionesService {
         temas: {
           select: {
             idTema: true,
+            orden: true,
             titulo: true,
             descripcion: true,
+            idSeccionMoodle: true,
             material: { select: { archivo: true } },
           },
           orderBy: { orden: 'asc' },
@@ -296,36 +660,56 @@ export class CapacitacionesService {
     const antes = {
       tema: anterior.tema,
       fecha: deFechaSql(anterior.fecha),
+      hora: deHoraSql(anterior.hora),
       duracionMinutos: anterior.duracionMinutos,
       detalle: anterior.detalle,
     };
     const cambianGenerales = JSON.stringify(antes) !== JSON.stringify(generales);
 
-    // Subtemas: los que no vienen se eliminan; de los demás cambia el título o la descripción
+    // Subtemas: los que no vienen se eliminan, los que no tienen id son nuevos y de los demás cambia
+    // el título o la descripción
     const temasAntes = anterior.temas.map((t) => ({
       id: t.idTema,
       titulo: t.titulo,
       descripcion: t.descripcion,
     }));
     const porId = new Map(anterior.temas.map((t) => [t.idTema, t]));
-    if (temasNuevos?.some((t) => !porId.has(t.id))) {
+    const conId = temasNuevos?.flatMap(({ id: idTema, ...t }) =>
+      idTema === undefined ? [] : [{ id: idTema, ...t }],
+    );
+    const agregados = (temasNuevos ?? []).filter((t) => t.id === undefined);
+    if (conId?.some((t) => !porId.has(t.id))) {
       throw new BadRequestException({
         message: 'Los datos enviados no son válidos',
         errores: [{ campo: 'temas', mensaje: 'Hay subtemas que ya no existen; vuelve a abrirla' }],
       });
     }
-    const quedan = new Set(temasNuevos?.map((t) => t.id) ?? porId.keys());
+    const quedan = new Set(conId?.map((t) => t.id) ?? porId.keys());
     const eliminados = anterior.temas.filter((t) => !quedan.has(t.idTema));
-    const editados = (temasNuevos ?? []).filter((t) => {
+    const editados = (conId ?? []).filter((t) => {
       const previo = porId.get(t.id)!;
       return previo.titulo !== t.titulo || previo.descripcion !== t.descripcion;
     });
 
-    if (!cambianGenerales && eliminados.length === 0 && editados.length === 0) {
-      return aRespuesta(anterior);
+    // Al final de la lista, como su sección en Moodle
+    const ultimoOrden = Math.max(
+      0,
+      ...anterior.temas.filter((t) => quedan.has(t.idTema)).map((t) => t.orden),
+    );
+
+    if (!cambianGenerales && !eliminados.length && !editados.length && !agregados.length) {
+      return this.aRespuesta(anterior);
     }
 
     // Desde el día de inicio el curso está abierto en Moodle: la fecha ya no se mueve.
+    if (generales.hora !== antes.hora && capacitacionIniciada(antes.fecha)) {
+      throw new BadRequestException({
+        message: 'Los datos enviados no son válidos',
+        errores: [
+          { campo: 'hora', mensaje: 'La capacitación ya empezó: no se puede cambiar la hora' },
+        ],
+      });
+    }
     if (generales.fecha !== antes.fecha) {
       const mensaje = capacitacionIniciada(antes.fecha)
         ? 'La capacitación ya empezó: no se puede cambiar la fecha'
@@ -353,11 +737,22 @@ export class CapacitacionesService {
           data: { titulo: t.titulo, descripcion: t.descripcion },
         });
       }
+      if (agregados.length > 0) {
+        await tx.capacitacionTema.createMany({
+          data: agregados.map((t, i) => ({
+            idCapacitacion: id,
+            orden: ultimoOrden + 1 + i,
+            titulo: t.titulo,
+            descripcion: t.descripcion,
+          })),
+        });
+      }
       return tx.capacitacion.update({
         where: { idCapacitacion: id },
         data: {
           tema: generales.tema,
           fecha: aFechaSql(generales.fecha),
+          hora: aHoraSql(generales.hora),
           duracionMinutos: generales.duracionMinutos,
           detalle: generales.detalle,
         },
@@ -378,7 +773,20 @@ export class CapacitacionesService {
       descripcion: `Editar capacitación ${generales.tema}`,
     });
 
-    return aRespuesta(actualizada);
+    // Una que no está en Moodle no se crea al editarla: eso se pide aparte (matricula al personal)
+    if (!anterior.idCursoMoodle) return this.aRespuesta(actualizada);
+    return this.intentarMoodle(actualizada, {
+      matricular: false,
+      cambios: {
+        renombrados: new Map(
+          editados.flatMap((t) => {
+            const antesTitulo = porId.get(t.id)!.titulo;
+            return antesTitulo === t.titulo ? [] : [[t.id, antesTitulo] as const];
+          }),
+        ),
+        eliminados: eliminados.map((t) => ({ titulo: t.titulo, idSeccion: t.idSeccionMoodle })),
+      },
+    });
   }
 
   async eliminar(id: number): Promise<void> {
@@ -387,6 +795,7 @@ export class CapacitacionesService {
       select: {
         tema: true,
         fecha: true,
+        idCursoMoodle: true,
         temas: { select: { material: { select: { archivo: true } } } },
         anexos: { select: { archivo: true } },
       },
@@ -395,6 +804,12 @@ export class CapacitacionesService {
     // Eliminarla después implicaría deshacer el curso en Moodle.
     if (capacitacionIniciada(deFechaSql(capacitacion.fecha))) {
       throw new ConflictException('La capacitación ya empezó: no se puede eliminar');
+    }
+
+    // Primero el curso: si Moodle falla no se elimina nada y se puede reintentar. Una pendiente puede
+    // tener el curso a medio crear, así que también se busca.
+    if (capacitacion.idCursoMoodle || this.moodle.configurado()) {
+      await this.moodle.eliminarCurso(id);
     }
 
     // Temas, material, actividades, anexos y matrículas se borran en cascada.

@@ -24,6 +24,13 @@ export const COLORES_CATEGORIA: Record<string, string> = {
   'Primera vez': '#C14130',
   Subsecuente: '#1D1D1B',
   Casos: '#C14130',
+  Capacitaciones: '#C14130',
+  Participantes: '#C14130',
+  '% de asistencia': '#C14130',
+  Asistieron: '#1D1D1B',
+  Faltaron: '#C14130',
+  Ejecutadas: '#1D1D1B',
+  'Sin ejecutar': '#C14130',
   Otros: '#A8A8A8',
 };
 

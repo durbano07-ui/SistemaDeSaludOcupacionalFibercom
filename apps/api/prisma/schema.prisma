@@ -611,30 +611,52 @@ model Capacitacion {
   idCapacitacion    Int                     @id @default(autoincrement()) @map("id_capacitacion") @db.UnsignedInt
   tema              String                  @db.VarChar(200)
   fecha             DateTime                @db.Date
+  hora              DateTime                @default(dbgenerated("'08:00:00'")) @db.Time(0)
   duracionMinutos   Int                     @map("duracion_minutos") @db.UnsignedSmallInt
   detalle           String?                 @db.VarChar(2000)
   idCursoMoodle     Int?                    @map("id_curso_moodle") @db.UnsignedInt
+  /// Cuándo se envió a los matriculados el recordatorio del día anterior y el del mismo día
+  recordatorioDia   DateTime?               @map("recordatorio_dia_enviado_en") @db.DateTime(0)
+  recordatorioHora  DateTime?               @map("recordatorio_hora_enviado_en") @db.DateTime(0)
   idUsuarioRegistro Int                     @map("id_usuario_registro") @db.UnsignedInt
   registradoEn      DateTime                @default(now()) @map("registrado_en") @db.DateTime(0)
   registradoPor     Usuario                 @relation("CapacitacionRegistro", fields: [idUsuarioRegistro], references: [idUsuario], map: "fk_capacitacion_registro")
   anexos            CapacitacionAnexo[]
   matriculas        CapacitacionMatricula[]
   temas             CapacitacionTema[]
+  plan              CapacitacionPlan?
 
   @@index([idUsuarioRegistro], map: "fk_capacitacion_registro")
   @@index([fecha], map: "ix_capacitacion_fecha")
   @@map("capacitacion")
 }
 
+/// Plan anual: capacitaciones planificadas por mes, enlazadas con la que las cumplió
+model CapacitacionPlan {
+  idPlan            Int           @id @default(autoincrement()) @map("id_plan") @db.UnsignedInt
+  anio              Int           @db.UnsignedSmallInt
+  mes               Int           @db.UnsignedTinyInt
+  tema              String        @db.VarChar(200)
+  dirigidoA         String?       @map("dirigido_a") @db.VarChar(200)
+  horasPlanificadas Decimal       @map("horas_planificadas") @db.Decimal(5, 1)
+  responsable       String?       @db.VarChar(150)
+  idCapacitacion    Int?          @unique(map: "uk_plan_capacitacion") @map("id_capacitacion") @db.UnsignedInt
+  capacitacion      Capacitacion? @relation(fields: [idCapacitacion], references: [idCapacitacion], onDelete: SetNull, map: "fk_plan_capacitacion")
+
+  @@index([anio, mes], map: "ix_plan_anio_mes")
+  @@map("capacitacion_plan")
+}
+
 model CapacitacionTema {
-  idTema         Int                     @id @default(autoincrement()) @map("id_tema") @db.UnsignedInt
-  idCapacitacion Int                     @map("id_capacitacion") @db.UnsignedInt
-  orden          Int                     @db.UnsignedTinyInt
-  titulo         String                  @db.VarChar(150)
-  descripcion    String?                 @db.VarChar(500)
-  actividades    CapacitacionActividad[]
-  material       CapacitacionMaterial[]
-  capacitacion   Capacitacion            @relation(fields: [idCapacitacion], references: [idCapacitacion], onDelete: Cascade, map: "fk_tema_capacitacion")
+  idTema          Int                     @id @default(autoincrement()) @map("id_tema") @db.UnsignedInt
+  idCapacitacion  Int                     @map("id_capacitacion") @db.UnsignedInt
+  orden           Int                     @db.UnsignedTinyInt
+  titulo          String                  @db.VarChar(150)
+  descripcion     String?                 @db.VarChar(500)
+  idSeccionMoodle Int?                    @map("id_seccion_moodle") @db.UnsignedInt
+  actividades     CapacitacionActividad[]
+  material        CapacitacionMaterial[]
+  capacitacion    Capacitacion            @relation(fields: [idCapacitacion], references: [idCapacitacion], onDelete: Cascade, map: "fk_tema_capacitacion")
 
   @@unique([idCapacitacion, orden], map: "uk_tema_orden")
   @@map("capacitacion_tema")
@@ -669,10 +691,12 @@ model CapacitacionActividad {
 }
 
 model CapacitacionMatricula {
-  idCapacitacion Int          @map("id_capacitacion") @db.UnsignedInt
-  idUsuario      Int          @map("id_usuario") @db.UnsignedInt
-  capacitacion   Capacitacion @relation(fields: [idCapacitacion], references: [idCapacitacion], onDelete: Cascade, map: "fk_matricula_capacitacion")
-  usuario        Usuario      @relation("CapacitacionMatriculado", fields: [idUsuario], references: [idUsuario], map: "fk_matricula_usuario")
+  idCapacitacion        Int                     @map("id_capacitacion") @db.UnsignedInt
+  idUsuario             Int                     @map("id_usuario") @db.UnsignedInt
+  asistencia            CapacitacionAsistencia?
+  asistenciaObservacion String?                 @map("asistencia_observacion") @db.VarChar(255)
+  capacitacion          Capacitacion            @relation(fields: [idCapacitacion], references: [idCapacitacion], onDelete: Cascade, map: "fk_matricula_capacitacion")
+  usuario               Usuario                 @relation("CapacitacionMatriculado", fields: [idUsuario], references: [idUsuario], map: "fk_matricula_usuario")
 
   @@id([idCapacitacion, idUsuario])
   @@index([idUsuario], map: "ix_matricula_usuario")
@@ -872,6 +896,15 @@ enum CapacitacionActividadTipo {
   tarea
 
   @@map("capacitacion_actividad_tipo")
+}
+
+enum CapacitacionAsistencia {
+  presente
+  retraso
+  falta_justificada
+  falta_injustificada
+
+  @@map("capacitacion_asistencia")
 }
 
 enum CapacitacionMaterialTipo {

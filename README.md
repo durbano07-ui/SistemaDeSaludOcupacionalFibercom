@@ -234,6 +234,58 @@ la reunión. Mientras no se registre, la pestaña muestra el aviso "Atención vi
 Si la cuenta cambia de contraseña o se le quita el acceso a la app, la API responde 503 ("ya no
 tiene permiso"): basta con repetir el paso 4.
 
+## Capacitaciones y Moodle
+
+Al registrar una capacitación en `/medico/capacitaciones`, el sistema crea su curso en Moodle (una
+sección por subtema) y matricula al personal elegido. Es opcional: sin `MOODLE_URL` y `MOODLE_TOKEN`
+las capacitaciones se registran solo aquí.
+
+- **Cuentas:** el usuario es la cédula. Se reusa la cuenta que ya exista con esa cédula o ese correo;
+  si no hay, se crea y Moodle envía la contraseña por correo. Quien no tiene correo no se matricula.
+- **Profesor:** quien registra la capacitación queda como profesor del curso.
+- **Secciones:** cada subtema recuerda su sección de Moodle, así que se reconoce aunque se renombre
+  allá. Solo se le cambia el nombre si el título cambia en el sistema.
+- **Hora de inicio:** se usa para la sesión de asistencia en Moodle; como la fecha, no se cambia desde el
+  día de la capacitación. Las capacitaciones anteriores quedaron a las 08:00 (`bd/14`).
+- **Material y evaluaciones:** los carga el profesor a mano en Moodle, porque sus servicios web no permiten
+  crear actividades. El formulario pide solo los datos, los subtemas y el
+  personal; al registrar aparece el botón que lleva al curso.
+- **Asistencia:** se toma en el sistema desde el día de la capacitación (ícono de la columna Asistencia) y sale en
+  el informe. Se copia a Moodle si tiene el complemento
+  [Attendance](https://moodle.org/plugins/mod_attendance); lo que se cambie en Moodle no vuelve, y al
+  guardar aquí se reemplaza. El motivo de cada ausencia pasa a «Observaciones» con un complemento
+  propio, `docker/moodle/local_smo`: se copia en `local/smo` de Moodle y se instala desde
+  _Administración del sitio → Notificaciones_. El mismo complemento renombra en Moodle «Falta
+  injustificada» a «Ausente» (sigla A), como en el sistema.
+- **Reportes** (botón «Reportes» de la pantalla), en cuatro pestañas:
+  - _Capacitaciones_ y _Asistencia_: datos del año con gráficos, por mes, base y persona, y las ausencias con
+    su motivo; Excel o PDF (`GET /capacitaciones/reporte[/excel|/pdf]?anio=`). El porcentaje cuenta solo a
+    quienes ya se les tomó la asistencia.
+  - _Calificaciones_: las notas de las evaluaciones y tareas de cada curso de Moodle, sobre 10, con el total
+    del curso de Moodle como promedio (resaltado) y el promedio general de cada persona; Excel
+    (`GET /capacitaciones/calificaciones[/excel]?anio=`). Se leen de Moodle en cada consulta. La actividad
+    Asistencia que crea el sistema no se califica (lo hace `local_smo` 1.2), así que no cuenta en el total.
+  - _Plan anual_: lo planificado por mes (tema, dirigido a, horas, responsable), enlazado con la capacitación
+    que lo cumple; estado de cada punto (ejecutada, programada, pendiente, atrasada), % de cumplimiento y las
+    capacitaciones fuera del plan; Excel o PDF (`/capacitaciones/plan`, tabla `capacitacion_plan`).
+- **Recordatorios por correo:** a los matriculados con correo, 24 horas y 2 horas antes del inicio (tarea cada
+  10 minutos; cada uno se envía una sola vez). Llevan tema, fecha, hora, duración, subtemas y el enlace al
+  curso de Moodle. Necesitan el correo configurado (`SMTP_*`); en desarrollo llegan a Mailpit
+  (http://localhost:8025).
+- **Si Moodle falla**, la capacitación se guarda y queda «Pendiente»; «Crear en Moodle» reintenta sin
+  duplicar nada. Al eliminar una capacitación se elimina también su curso.
+
+Moodle de prueba en Docker, con su propia base:
+
+```bash
+pnpm db:up             # Mailpit recibe los correos de las cuentas
+pnpm moodle:instalar   # instala Moodle 4.5 y escribe MOODLE_URL y MOODLE_TOKEN en .env
+pnpm moodle:up         # después, solo para encenderlo (y moodle:down para apagarlo)
+```
+
+Queda en <http://localhost:8088>, en español y con la imagen de FIBERCOM (`docker/moodle/marca.php`). Tras instalarlo hay que reiniciar la API. En un Moodle real,
+`docker/moodle/configurar.php` muestra el rol, los permisos y las funciones que necesita el token.
+
 ## Reportes y estadísticas
 
 Pantalla `/medico/reportes` (permiso `reportes`): Registro mensual, Consolidado anual, Informe

@@ -64,6 +64,16 @@ describe('nuevaCapacitacionSchema', () => {
     ).toBe('Agrega al menos un subtema');
   });
 
+  it('pide la hora en formato de 24 horas; sin ella, las 08:00', () => {
+    expect(nuevaCapacitacionSchema.parse(valida).hora).toBe('08:00');
+    expect(nuevaCapacitacionSchema.parse({ ...valida, hora: '14:30' }).hora).toBe('14:30');
+    for (const hora of ['24:00', '8:00', '14:3', 'tarde']) {
+      expect(nuevaCapacitacionSchema.safeParse({ ...valida, hora }).error!.issues[0]!.message).toBe(
+        'Ingresa una hora válida',
+      );
+    }
+  });
+
   it('rechaza enlaces que no son web', () => {
     const r = nuevaCapacitacionSchema.safeParse({
       ...valida,
@@ -86,6 +96,18 @@ describe('capacitacionEdicionSchema', () => {
       duracionMinutos: '',
     });
     expect(r.error!.issues.map((i) => i.message)).toEqual(['Ingresa la duración']);
+  });
+
+  it('acepta varios subtemas nuevos, pero no el mismo dos veces', () => {
+    const con = (...ids: (number | undefined)[]) =>
+      capacitacionEdicionSchema.safeParse({
+        tema: 'Pausas',
+        fecha: manana,
+        duracionMinutos: 60,
+        temas: ids.map((id) => ({ id, titulo: 'Estiramientos' })),
+      });
+    expect(con(1, undefined, undefined).success).toBe(true);
+    expect(con(1, 1).error!.issues[0]!.message).toBe('Subtema repetido');
   });
 });
 

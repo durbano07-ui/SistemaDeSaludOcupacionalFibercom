@@ -177,6 +177,10 @@ TOTP_ENCRYPTION_KEY=
 # SMTP_USUARIO=
 # SMTP_CONTRASENA=
 # CORREO_REMITENTE="FIBERCOM Medicina Ocupacional <medicina@fibercom.ec>"
+
+# Moodle de las capacitaciones (opcional; sin él se registran solo en este sistema)
+# MOODLE_URL=
+# MOODLE_TOKEN=
 `,
 );
 writeFileSync(
