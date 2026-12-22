@@ -9,6 +9,6 @@ import { ReportesService } from './reportes.service.js';
 @Module({
   controllers: [ReportesController, MetasSstController],
   providers: [ReportesRepositorio, ReportesService, ExportacionesService, MetasSstService],
-  exports: [ReportesRepositorio],
+  exports: [ReportesRepositorio, ExportacionesService],
 })
 export class ReportesModule {}

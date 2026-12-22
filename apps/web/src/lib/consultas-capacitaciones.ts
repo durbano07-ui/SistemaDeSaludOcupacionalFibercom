@@ -1,13 +1,21 @@
 import {
+  calificacionesCapacitacionesSchema,
   type Capacitacion,
   type CapacitacionEdicion,
   capacitacionRespuestaSchema,
+  itemPlanSchema,
   listaAnexosCapacitacionSchema,
+  listaAsistentesSchema,
   listaCapacitacionesSchema,
   listaPersonalCapacitacionSchema,
   listaTemasGuardadosSchema,
+  type NuevoItemPlan,
+  planAnualSchema,
+  reporteCapacitacionesSchema,
+  tomaAsistenciaSchema,
 } from '@smo/shared';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { z } from 'zod';
 
 import { enviar, pedir, pedirBlob, pedirSinRespuesta } from './api';
 
@@ -18,6 +26,10 @@ export const clavesCapacitaciones = {
   lista: (anio: number, mes?: number) => ['capacitaciones', anio, mes ?? 'anio'] as const,
   personal: ['capacitaciones', 'personal'] as const,
   temas: (id: number) => ['capacitaciones', 'temas', id] as const,
+  asistencia: (id: number) => ['capacitaciones', 'asistencia', id] as const,
+  reporte: (anio: number) => ['capacitaciones', 'reporte', anio] as const,
+  calificaciones: (anio: number) => ['capacitaciones', 'calificaciones', anio] as const,
+  plan: (anio: number) => ['capacitaciones', 'plan', anio] as const,
   informe: (id: number) => ['capacitaciones', 'informe', id] as const,
   anexos: (id: number) => ['capacitaciones', 'anexos', id] as const,
   imagen: (id: number, idAnexo: number) => ['capacitaciones', 'anexos', id, idAnexo] as const,
@@ -33,6 +45,53 @@ export function useCapacitaciones(anio: number, mes?: number) {
         listaCapacitacionesSchema,
       ),
     placeholderData: keepPreviousData,
+  });
+}
+
+/** Reporte del año: capacitaciones y asistencia. */
+export function useReporteCapacitaciones(anio: number) {
+  return useQuery({
+    queryKey: clavesCapacitaciones.reporte(anio),
+    queryFn: () => pedir(`/capacitaciones/reporte?anio=${anio}`, reporteCapacitacionesSchema),
+  });
+}
+
+/** Notas del año, sobre 10. Se leen de Moodle: no se vuelven a pedir en cada visita. */
+export function useCalificacionesCapacitaciones(anio: number) {
+  return useQuery({
+    queryKey: clavesCapacitaciones.calificaciones(anio),
+    queryFn: () =>
+      pedir(`/capacitaciones/calificaciones?anio=${anio}`, calificacionesCapacitacionesSchema),
+    staleTime: 60_000,
+  });
+}
+
+/** Plan anual: lo planificado por mes y su cumplimiento. */
+export function usePlanCapacitaciones(anio: number) {
+  return useQuery({
+    queryKey: clavesCapacitaciones.plan(anio),
+    queryFn: () => pedir(`/capacitaciones/plan?anio=${anio}`, planAnualSchema),
+  });
+}
+
+/** Agrega (sin id) o edita un punto del plan. */
+export function useGuardarPlan() {
+  const alCambiar = useAlCambiar();
+  return useMutation({
+    mutationFn: ({ id, ...datos }: { id?: number } & NuevoItemPlan) =>
+      id
+        ? enviar(`/capacitaciones/plan/${id}`, itemPlanSchema, datos, 'PATCH')
+        : enviar('/capacitaciones/plan', itemPlanSchema, datos),
+    onSuccess: alCambiar,
+  });
+}
+
+export function useEliminarPlan() {
+  const alCambiar = useAlCambiar();
+  return useMutation({
+    mutationFn: (id: number) =>
+      pedirSinRespuesta(`/capacitaciones/plan/${id}`, { method: 'DELETE' }),
+    onSuccess: alCambiar,
   });
 }
 
@@ -66,6 +125,41 @@ export function useEditarCapacitacion() {
   return useMutation({
     mutationFn: ({ id, datos }: { id: number; datos: CapacitacionEdicion }) =>
       enviar(`/capacitaciones/${id}`, capacitacionRespuestaSchema, datos, 'PATCH'),
+    onSuccess: alCambiar,
+  });
+}
+
+/** Crea (o completa) el curso de Moodle de una capacitación pendiente. */
+export function useCrearEnMoodle() {
+  const alCambiar = useAlCambiar();
+  return useMutation({
+    mutationFn: (id: number) =>
+      pedir(`/capacitaciones/${id}/moodle`, capacitacionRespuestaSchema, { method: 'POST' }),
+    onSuccess: alCambiar,
+  });
+}
+
+/** Personal matriculado, con su asistencia. Se pide cada vez que se abre: no se edita sobre datos viejos. */
+export function useAsistencia(id: number) {
+  return useQuery({
+    queryKey: clavesCapacitaciones.asistencia(id),
+    queryFn: () => pedir(`/capacitaciones/${id}/asistencia`, listaAsistentesSchema),
+    gcTime: 0,
+    staleTime: Infinity,
+  });
+}
+
+/** Guarda la asistencia de todos los matriculados; la API la pasa a Moodle. */
+export function useGuardarAsistencia() {
+  const alCambiar = useAlCambiar();
+  return useMutation({
+    mutationFn: ({ id, ...datos }: { id: number } & z.input<typeof tomaAsistenciaSchema>) =>
+      enviar(
+        `/capacitaciones/${id}/asistencia`,
+        capacitacionRespuestaSchema,
+        tomaAsistenciaSchema.parse(datos),
+        'PUT',
+      ),
     onSuccess: alCambiar,
   });
 }

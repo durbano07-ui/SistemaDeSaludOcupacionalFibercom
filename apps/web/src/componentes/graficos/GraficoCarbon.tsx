@@ -21,6 +21,11 @@ export interface GraficoCarbonProps {
   alto?: string;
 }
 
+/** Son conteos: sin marcas decimales cuando hay pocos casos. */
+const ENTEROS = {
+  formatter: (v: number | Date) => (Number.isInteger(v) ? String(v) : ''),
+};
+
 /** Gráficos de Carbon con la paleta FIBERCOM. Se carga de forma perezosa (ver Grafico.tsx). */
 export default function GraficoCarbon({
   tipo,
@@ -91,8 +96,7 @@ export default function GraficoCarbon({
               bottom: {
                 mapsTo: 'value',
                 title: ejeValores,
-                // Son conteos: sin marcas decimales cuando hay pocos casos
-                ticks: { formatter: (v: number | Date) => (Number.isInteger(v) ? String(v) : '') },
+                ticks: ENTEROS,
               },
             },
             bars: { maxWidth: 24 },
@@ -107,7 +111,7 @@ export default function GraficoCarbon({
             ...comunes,
             axes: {
               bottom: { mapsTo: 'key', scaleType: 'labels' as never },
-              left: { mapsTo: 'value', stacked: true, title: ejeValores },
+              left: { mapsTo: 'value', stacked: true, title: ejeValores, ticks: ENTEROS },
             },
           }}
         />
@@ -120,7 +124,7 @@ export default function GraficoCarbon({
             ...comunes,
             axes: {
               bottom: { mapsTo: 'key', scaleType: 'labels' as never },
-              left: { mapsTo: 'value', title: ejeValores },
+              left: { mapsTo: 'value', title: ejeValores, ticks: ENTEROS },
             },
           }}
         />

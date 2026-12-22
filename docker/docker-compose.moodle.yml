@@ -1,0 +1,51 @@
+# Moodle 4.5 (LTS) de prueba para la integración de Capacitaciones. Solo desarrollo.
+# Uso (desde la raíz):  pnpm moodle:instalar   (la primera vez)   /   pnpm moodle:up   /   pnpm moodle:down
+# Es un proyecto aparte: no comparte red ni base de datos con docker-compose.dev.yml.
+name: smo-moodle
+
+services:
+  bd:
+    image: mariadb:11.4
+    container_name: smo-moodle-bd
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --innodb-buffer-pool-size=128M
+    environment:
+      MARIADB_ROOT_PASSWORD: root_local
+      MARIADB_DATABASE: moodle
+      MARIADB_USER: moodle
+      MARIADB_PASSWORD: moodle_local
+    volumes:
+      - bd:/var/lib/mysql
+    healthcheck:
+      test: ['CMD', 'healthcheck.sh', '--connect', '--innodb_initialized']
+      interval: 5s
+      timeout: 5s
+      retries: 30
+  web:
+    image: moodlehq/moodle-php-apache:8.3-bookworm
+    container_name: smo-moodle
+    depends_on:
+      bd:
+        condition: service_healthy
+    environment:
+      PHP_INI-max_input_vars: '5000'
+      PHP_INI-upload_max_filesize: 64M
+      PHP_INI-post_max_size: 64M
+    # Solo desde este equipo
+    ports:
+      - '127.0.0.1:8088:80'
+    # Los correos van a Mailpit (pnpm db:up), nunca a personas reales
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
+    volumes:
+      - codigo:/var/www/html
+      - datos:/var/www/moodledata
+      - ./moodle:/opt/smo:ro
+      - ../apps/web/src/assets/logo-fibercom.png:/opt/marca/logo.png:ro
+      - ../apps/web/public/favicon.png:/opt/marca/icono.png:ro
+volumes:
+  bd:
+  codigo:
+  datos:

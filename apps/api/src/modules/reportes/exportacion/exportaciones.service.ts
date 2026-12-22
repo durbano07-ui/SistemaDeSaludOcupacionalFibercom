@@ -40,7 +40,7 @@ export interface ArchivoExportado {
   tipoContenido: string;
 }
 
-const TIPO_CONTENIDO: Record<Formato, string> = {
+export const TIPO_CONTENIDO: Record<Formato, string> = {
   excel: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   pdf: 'application/pdf',
 };
@@ -102,6 +102,26 @@ export class ExportacionesService {
     };
   }
 
+  /** Cabecera, firma y pie de un reporte, a nombre de quien lo genera. */
+  async encabezado(
+    titulo: string,
+    periodo: string,
+    nombres: { base: string; cargo: string },
+    idUsuario: number,
+  ): Promise<Encabezado> {
+    const autor = await this.responsable(idUsuario);
+    const emitido = fechaHora(new Date());
+    return {
+      titulo,
+      periodo,
+      ...nombres,
+      filtros: `Base: ${nombres.base} · Cargo: ${nombres.cargo}`,
+      ...autor,
+      emitido,
+      pie: `Generado el ${emitido} por ${autor.responsable}`,
+    };
+  }
+
   async exportar(
     tipo: TipoReporte,
     formato: Formato,
@@ -134,20 +154,8 @@ export class ExportacionesService {
       f: { anio: number; base?: number; cargo?: number },
       periodo: string,
     ): Promise<Encabezado> => {
-      const [nombres, autor] = await Promise.all([
-        this.nombresFiltros(f.base, f.cargo),
-        this.responsable(idUsuario),
-      ]);
-      const emitido = fechaHora(new Date());
-      return {
-        titulo: TITULOS[tipo],
-        periodo,
-        ...nombres,
-        filtros: `Base: ${nombres.base} · Cargo: ${nombres.cargo}`,
-        ...autor,
-        emitido,
-        pie: `Generado el ${emitido} por ${autor.responsable}`,
-      };
+      const nombres = await this.nombresFiltros(f.base, f.cargo);
+      return this.encabezado(TITULOS[tipo], periodo, nombres, idUsuario);
     };
 
     const terminar = async (
