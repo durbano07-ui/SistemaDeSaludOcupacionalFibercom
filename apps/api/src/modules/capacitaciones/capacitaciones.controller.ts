@@ -11,8 +11,10 @@ import {
   HttpStatus,
   Injectable,
   Param,
+  ParseEnumPipe,
   Patch,
   Post,
+  Put,
   Query,
   StreamableFile,
   UploadedFiles,
@@ -30,19 +32,30 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import {
+  calificacionesCapacitacionesSchema,
   type CapacitacionEdicion,
   capacitacionEdicionSchema,
   capacitacionRespuestaSchema,
   type CodigoRol,
   type FiltrosCapacitaciones,
   filtrosCapacitacionesSchema,
+  filtrosPlanSchema,
+  filtrosReporteCapacitacionesSchema,
+  itemPlanSchema,
   LIMITES_CAPACITACION,
   listaAnexosCapacitacionSchema,
+  listaAsistentesSchema,
   listaCapacitacionesSchema,
   listaPersonalCapacitacionSchema,
   listaTemasGuardadosSchema,
   type NuevaCapacitacion,
   nuevaCapacitacionSchema,
+  type NuevoItemPlan,
+  nuevoItemPlanSchema,
+  planAnualSchema,
+  reporteCapacitacionesSchema,
+  type TomaAsistencia,
+  tomaAsistenciaSchema,
 } from '@smo/shared';
 
 import { idPipe } from '../../common/fechas.js';
@@ -53,6 +66,7 @@ import {
   type PeticionAutenticada,
   UsuarioActual,
 } from '../auth/decoradores/usuario-actual.decorator.js';
+import type { ArchivoExportado, Formato } from '../reportes/exportacion/exportaciones.service.js';
 import { CapacitacionesService } from './capacitaciones.service.js';
 import {
   type ArchivoSubido,
@@ -60,6 +74,16 @@ import {
   MAXIMO_BYTES_ANEXO,
   MAXIMO_BYTES_ARCHIVO,
 } from './material-capacitacion.js';
+import { PlanCapacitacionesService } from './plan-capacitaciones.service.js';
+import { ReporteCapacitacionesService } from './reporte-capacitaciones.service.js';
+
+/** Descarga de un reporte exportado. */
+const archivo = (a: ArchivoExportado) =>
+  new StreamableFile(a.contenido, {
+    type: a.tipoContenido,
+    disposition: `attachment; filename="${a.nombre}"`,
+    length: a.contenido.length,
+  });
 
 /** Quienes entran a /medico en la web. No hay un permiso propio (sería un cambio en la base). */
 const ROLES: readonly CodigoRol[] = ['medico_ocupacional', 'apoyo'];
@@ -90,7 +114,11 @@ function leerJson(valor: unknown): unknown {
 @UseGuards(RolesCapacitacionGuard)
 @Controller('capacitaciones')
 export class CapacitacionesController {
-  constructor(private readonly capacitaciones: CapacitacionesService) {}
+  constructor(
+    private readonly capacitaciones: CapacitacionesService,
+    private readonly reportes: ReporteCapacitacionesService,
+    private readonly planes: PlanCapacitacionesService,
+  ) {}
 
   @Get()
   @ApiOperation({ summary: 'Listar las capacitaciones de un año o de un mes' })
@@ -99,6 +127,85 @@ export class CapacitacionesController {
     @Query(new ZodValidationPipe(filtrosCapacitacionesSchema)) filtros: FiltrosCapacitaciones,
   ) {
     return this.capacitaciones.listar(filtros);
+  }
+
+  @Get('reporte')
+  @ApiOperation({ summary: 'Reporte del año: capacitaciones y asistencia' })
+  @ApiOkResponse({ schema: esquemaOpenApi(reporteCapacitacionesSchema) })
+  reporte(
+    @Query(new ZodValidationPipe(filtrosReporteCapacitacionesSchema)) { anio }: { anio: number },
+  ) {
+    return this.reportes.reporte(anio);
+  }
+
+  @Get('reporte/:formato')
+  @ApiOperation({ summary: 'Exporta el reporte del año a Excel o PDF' })
+  async exportarReporte(
+    @Param('formato', new ParseEnumPipe(['excel', 'pdf'])) formato: Formato,
+    @Query(new ZodValidationPipe(filtrosReporteCapacitacionesSchema)) { anio }: { anio: number },
+    @UsuarioActual() usuario: UsuarioPeticion,
+  ) {
+    return archivo(await this.reportes.exportar(anio, formato, usuario.idUsuario));
+  }
+
+  @Get('calificaciones')
+  @ApiOperation({ summary: 'Notas del año (sobre 10) de los cursos de Moodle' })
+  @ApiOkResponse({ schema: esquemaOpenApi(calificacionesCapacitacionesSchema) })
+  calificaciones(
+    @Query(new ZodValidationPipe(filtrosReporteCapacitacionesSchema)) { anio }: { anio: number },
+  ) {
+    return this.reportes.calificaciones(anio);
+  }
+
+  @Get('calificaciones/excel')
+  @ApiOperation({ summary: 'Exporta las notas del año a Excel' })
+  async exportarCalificaciones(
+    @Query(new ZodValidationPipe(filtrosReporteCapacitacionesSchema)) { anio }: { anio: number },
+    @UsuarioActual() usuario: UsuarioPeticion,
+  ) {
+    return archivo(await this.reportes.exportarCalificaciones(anio, usuario.idUsuario));
+  }
+
+  @Get('plan')
+  @ApiOperation({ summary: 'Plan anual: lo planificado por mes y su cumplimiento' })
+  @ApiOkResponse({ schema: esquemaOpenApi(planAnualSchema) })
+  plan(@Query(new ZodValidationPipe(filtrosPlanSchema)) { anio }: { anio: number }) {
+    return this.planes.plan(anio);
+  }
+
+  @Get('plan/:formato')
+  @ApiOperation({ summary: 'Exporta el plan anual a Excel o PDF' })
+  async exportarPlan(
+    @Param('formato', new ParseEnumPipe(['excel', 'pdf'])) formato: Formato,
+    @Query(new ZodValidationPipe(filtrosPlanSchema)) { anio }: { anio: number },
+    @UsuarioActual() usuario: UsuarioPeticion,
+  ) {
+    return archivo(await this.planes.exportar(anio, formato, usuario.idUsuario));
+  }
+
+  @Post('plan')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({ summary: 'Agregar una capacitación al plan anual' })
+  @ApiOkResponse({ schema: esquemaOpenApi(itemPlanSchema) })
+  crearPlan(@Body(new ZodValidationPipe(nuevoItemPlanSchema)) datos: NuevoItemPlan) {
+    return this.planes.crear(datos);
+  }
+
+  @Patch('plan/:id')
+  @ApiOperation({ summary: 'Editar una capacitación planificada o enlazarla con la ejecutada' })
+  @ApiOkResponse({ schema: esquemaOpenApi(itemPlanSchema) })
+  actualizarPlan(
+    @Param('id', idPipe) id: number,
+    @Body(new ZodValidationPipe(nuevoItemPlanSchema)) datos: NuevoItemPlan,
+  ) {
+    return this.planes.actualizar(id, datos);
+  }
+
+  @Delete('plan/:id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Quitar una capacitación del plan anual' })
+  eliminarPlan(@Param('id', idPipe) id: number) {
+    return this.planes.eliminar(id);
   }
 
   @Get('personal')
@@ -149,6 +256,14 @@ export class CapacitacionesController {
     return this.capacitaciones.actualizar(id, datos);
   }
 
+  @Post(':id/moodle')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Crear o completar el curso de Moodle de una capacitación' })
+  @ApiOkResponse({ schema: esquemaOpenApi(capacitacionRespuestaSchema) })
+  sincronizar(@Param('id', idPipe) id: number) {
+    return this.capacitaciones.sincronizar(id);
+  }
+
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Eliminar una capacitación y su material' })
@@ -172,6 +287,25 @@ export class CapacitacionesController {
   @ApiOkResponse({ schema: esquemaOpenApi(listaTemasGuardadosSchema) })
   temas(@Param('id', idPipe) id: number) {
     return this.capacitaciones.temas(id);
+  }
+
+  @Get(':id/asistencia')
+  @ApiOperation({ summary: 'Personal matriculado, con su asistencia' })
+  @ApiOkResponse({ schema: esquemaOpenApi(listaAsistentesSchema) })
+  asistencia(@Param('id', idPipe) id: number) {
+    return this.capacitaciones.asistencia(id);
+  }
+
+  @Put(':id/asistencia')
+  @ApiOperation({ summary: 'Tomar o corregir la asistencia (desde el día de inicio)' })
+  @ApiBody({ schema: esquemaOpenApi(tomaAsistenciaSchema, 'input') })
+  @ApiOkResponse({ schema: esquemaOpenApi(capacitacionRespuestaSchema) })
+  tomarAsistencia(
+    @Param('id', idPipe) id: number,
+    @Body(new ZodValidationPipe(tomaAsistenciaSchema)) datos: TomaAsistencia,
+    @UsuarioActual() usuario: UsuarioPeticion,
+  ) {
+    return this.capacitaciones.tomarAsistencia(id, datos, usuario.idUsuario);
   }
 
   @Get(':id/anexos')

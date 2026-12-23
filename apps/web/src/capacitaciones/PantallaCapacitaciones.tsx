@@ -1,17 +1,28 @@
-import { Add, Education, Report } from '@carbon/icons-react';
+import { Add, Education, Launch, Report } from '@carbon/icons-react';
 import { Button, Heading, InlineNotification, Select, SelectItem, Tile } from '@carbon/react';
-import { NOMBRES_MES } from '@smo/shared';
+import { type Capacitacion, NOMBRES_MES } from '@smo/shared';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 
+import { useCrearEnMoodle } from '../lib/consultas-capacitaciones';
 import { dayjs, ZONA_HORARIA } from '../lib/fecha';
+import { mensajeDeError } from './formulario-capacitacion';
+import { ModalAsistencia } from './ModalAsistencia';
 import { type Accion, ModalEditar, ModalEliminar, ModalVer } from './ModalesCapacitacion';
 import { ModalNuevaCapacitacion } from './ModalNuevaCapacitacion';
 import { ReporteCapacitaciones } from './ReporteCapacitaciones';
 import { TablaCapacitaciones } from './TablaCapacitaciones';
 
 // Otras funciones → Capacitaciones: las capacitaciones del mes (registrar, ver, editar,
-// eliminar) y el reporte anual. Más adelante, vinculada con Moodle.
+// eliminar), con su curso de Moodle, y el reporte anual.
+
+interface Aviso {
+  tipo: 'success' | 'warning' | 'error';
+  titulo: string;
+  detalles: string[];
+  /** Curso recién creado en Moodle: ahí se cargan el material y las evaluaciones. */
+  curso?: string | null;
+}
 
 /** Selector de año y, en la vista de capacitaciones, de mes. Cambia al elegir. */
 function SelectorPeriodo({
@@ -63,7 +74,8 @@ export default function PantallaCapacitaciones() {
   const mes = Math.min(12, Math.max(1, Number(parametros.get('mes')) || hoy.month() + 1));
 
   const [accion, setAccion] = useState<Accion | null>(null);
-  const [aviso, setAviso] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<Aviso | null>(null);
+  const crearEnMoodle = useCrearEnMoodle();
 
   const ir = (cambios: Record<string, string>) =>
     setParametros(
@@ -81,9 +93,24 @@ export default function PantallaCapacitaciones() {
     if (a !== anio || m !== mes) ir({ anio: String(a), mes: String(m) });
   };
 
-  const terminar = (mensaje: string) => {
+  /** `detalles`: lo que hay que revisar en Moodle, aunque la operación haya salido bien. */
+  const terminar = (titulo: string, detalles: string[] = [], curso?: string | null) => {
     setAccion(null);
-    setAviso(mensaje);
+    setAviso({ tipo: detalles.length > 0 ? 'warning' : 'success', titulo, detalles, curso });
+  };
+
+  const llevarAMoodle = (c: Capacitacion) => {
+    setAviso(null);
+    crearEnMoodle.mutate(c.id, {
+      onSuccess: ({ avisos, moodle }) =>
+        terminar(`Curso de «${c.tema}» creado en Moodle`, avisos, moodle.url),
+      onError: (error) =>
+        setAviso({
+          tipo: 'error',
+          titulo: `No se creó en Moodle el curso de «${c.tema}»`,
+          detalles: [mensajeDeError(error)],
+        }),
+    });
   };
 
   return (
@@ -118,7 +145,7 @@ export default function PantallaCapacitaciones() {
             </Heading>
             <p className="smo-ayuda">
               {vista === 'reportes'
-                ? 'Resumen por mes de las capacitaciones registradas en el año.'
+                ? 'Datos y gráficos de las capacitaciones del año y de la asistencia del personal.'
                 : 'Capacitaciones dictadas al personal en el mes elegido.'}
             </p>
           </div>
@@ -143,13 +170,28 @@ export default function PantallaCapacitaciones() {
         </header>
 
         {aviso && vista === 'capacitaciones' && (
-          <InlineNotification
-            kind="success"
-            lowContrast
-            role="status"
-            title={aviso}
-            onClose={() => setAviso(null)}
-          />
+          <div className="smo-aviso-capacitacion">
+            <InlineNotification
+              kind={aviso.tipo}
+              lowContrast
+              role="status"
+              title={aviso.titulo}
+              subtitle={aviso.detalles.join(' ')}
+              onClose={() => setAviso(null)}
+            />
+            {aviso.curso && (
+              <Button
+                kind="tertiary"
+                size="md"
+                renderIcon={Launch}
+                href={aviso.curso}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Agregar material y evaluaciones en Moodle
+              </Button>
+            )}
+          </div>
         )}
 
         {vista === 'reportes' ? (
@@ -162,6 +204,8 @@ export default function PantallaCapacitaciones() {
               setAviso(null);
               setAccion(a);
             }}
+            creandoEnMoodle={crearEnMoodle.isPending ? crearEnMoodle.variables : null}
+            onCrearEnMoodle={llevarAMoodle}
           />
         )}
       </Tile>
@@ -171,6 +215,17 @@ export default function PantallaCapacitaciones() {
           capacitacion={accion.capacitacion}
           onCerrar={() => setAccion(null)}
           onEditar={() => setAccion({ tipo: 'editar', capacitacion: accion.capacitacion })}
+        />
+      ) : accion?.tipo === 'asistencia' ? (
+        <ModalAsistencia
+          capacitacion={accion.capacitacion}
+          onCerrar={() => setAccion(null)}
+          onGuardada={(c) =>
+            terminar(
+              `Asistencia de «${c.tema}» guardada: ${c.asistieron} de ${c.matriculados}`,
+              c.avisos,
+            )
+          }
         />
       ) : accion?.tipo === 'eliminar' ? (
         <ModalEliminar
@@ -183,7 +238,7 @@ export default function PantallaCapacitaciones() {
           capacitacion={accion.capacitacion}
           onCerrar={() => setAccion(null)}
           onGuardada={(c) => {
-            terminar(`Capacitación «${c.tema}» guardada`);
+            terminar(`Capacitación «${c.tema}» guardada`, c.avisos);
             mostrarMesDe(c.fecha);
           }}
         />
@@ -195,7 +250,7 @@ export default function PantallaCapacitaciones() {
             .at(-1)!}
           onCerrar={() => setAccion(null)}
           onRegistrada={(c) => {
-            terminar(`Capacitación «${c.tema}» registrada`);
+            terminar(`Capacitación «${c.tema}» registrada`, c.avisos, c.moodle.url);
             mostrarMesDe(c.fecha);
           }}
         />

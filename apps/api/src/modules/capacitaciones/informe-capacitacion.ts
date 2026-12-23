@@ -1,4 +1,4 @@
-import { NOMBRES_MES } from '@smo/shared';
+import { type AsistenteCapacitacion, asistio, NOMBRES_ASISTENCIA, NOMBRES_MES } from '@smo/shared';
 
 import type { FirmaMedico } from '../../common/firmas.js';
 import { COLOR, logo, SIN_BORDES } from '../../common/pdf/bloques.js';
@@ -7,7 +7,7 @@ import type { Content, TableCell } from '../../common/pdf/tipos.js';
 
 // Informe de capacitación con el formato del registro de Gestión SST (código 002): encabezado con
 // los datos del documento y «Control de cambios» en cada página; datos de la capacitación, temas
-// tratados y firma de quien lo elabora; después, el anexo fotográfico.
+// tratados y firma de quien lo elabora; después, la asistencia (si se tomó) y el anexo fotográfico.
 
 /** Datos del documento controlado. Se cambian aquí cuando se emita una nueva versión. */
 export const DOCUMENTO_INFORME = {
@@ -38,9 +38,12 @@ export interface DatosInforme {
   tema: string;
   /** 'YYYY-MM-DD' */
   fecha: string;
+  /** 'HH:MM' */
+  hora: string;
   duracionMinutos: number;
   detalle: string | null;
-  participantes: number;
+  /** Personal matriculado, en orden, con su asistencia. */
+  asistentes: AsistenteCapacitacion[];
   /** Títulos de los subtemas, en orden. */
   subtemas: string[];
   elaboradoPor: { nombre: string; cedula: string; firmas: FirmaMedico } | null;
@@ -167,6 +170,56 @@ function elaboradoPor(datos: DatosInforme['elaboradoPor']): Content {
   } as Content;
 }
 
+/** '31 PARTICIPANTES DE 35 MATRICULADOS'; sin la asistencia tomada, los matriculados. */
+export function participantesInforme(asistentes: AsistenteCapacitacion[]): string {
+  const texto = (n: number) => `${n} ${n === 1 ? 'PARTICIPANTE' : 'PARTICIPANTES'}`;
+  const total = asistentes.length;
+  if (!asistentes.some((a) => a.asistencia)) return texto(total);
+  const asistieron = asistentes.filter((a) => asistio(a.asistencia)).length;
+  return asistieron === total ? texto(total) : `${texto(asistieron)} DE ${total} MATRICULADOS`;
+}
+
+function registroAsistencia(asistentes: AsistenteCapacitacion[]): Content[] {
+  const cabeza = (texto: string): TableCell => ({ text: texto, bold: true, alignment: 'center' });
+  const conObservacion = asistentes.some((a) => a.observacion);
+  return [
+    {
+      text: 'Registro de asistencia',
+      bold: true,
+      alignment: 'center',
+      pageBreak: 'before',
+      margin: [0, 0, 0, 12],
+    },
+    {
+      table: {
+        headerRows: 1,
+        dontBreakRows: true,
+        widths: [18, '*', 58, 110, 75, ...(conObservacion ? [85] : [])],
+        body: [
+          [
+            'N°',
+            'Apellidos y nombres',
+            'Cédula',
+            'Cargo',
+            'Asistencia',
+            ...(conObservacion ? ['Observación'] : []),
+          ].map(cabeza),
+          ...asistentes.map((a, i): TableCell[] => [
+            { text: String(i + 1), alignment: 'center' },
+            `${a.apellidos} ${a.nombres}`,
+            a.cedula,
+            a.cargo,
+            a.asistencia ? NOMBRES_ASISTENCIA[a.asistencia] : '—',
+            ...(conObservacion ? [a.observacion ?? ''] : []),
+          ]),
+        ],
+      },
+      layout: { ...BORDE, fillColor: (fila: number) => (fila === 0 ? COLOR.fondo : null) },
+      fontSize: 8,
+    },
+  ];
+}
+
 export function contenidoInforme(d: DatosInforme): Content {
   const fila = (etiqueta: string, valor: string): TableCell[] => [
     { text: `${etiqueta}:`, bold: true },
@@ -179,12 +232,10 @@ export function contenidoInforme(d: DatosInforme): Content {
         fila('EMPRESA', DOCUMENTO_INFORME.empresa),
         fila('TEMA', d.tema.toUpperCase()),
         fila('FECHA', fechaInforme(d.fecha)),
+        fila('HORA DE INICIO', d.hora),
         fila('DURACIÓN DE CAPACITACIÓN', duracionInforme(d.duracionMinutos)),
         fila('DETALLE', d.detalle ?? '—'),
-        fila(
-          'N° DE PARTICIPANTES',
-          `${d.participantes} ${d.participantes === 1 ? 'PARTICIPANTE' : 'PARTICIPANTES'}`,
-        ),
+        fila('N° DE PARTICIPANTES', participantesInforme(d.asistentes)),
       ],
     },
     layout: { ...SIN_BORDES, paddingBottom: () => 10 },
@@ -197,6 +248,8 @@ export function contenidoInforme(d: DatosInforme): Content {
     { ul: d.subtemas, margin: [16, 0, 0, 0] },
     elaboradoPor(d.elaboradoPor),
   ];
+
+  if (d.asistentes.some((a) => a.asistencia)) contenido.push(...registroAsistencia(d.asistentes));
 
   if (d.fotos.length > 0) {
     contenido.push(

@@ -5,6 +5,9 @@ import { defineConfig } from 'vitest/config';
 
 // Variables del .env raíz; las ya definidas (por ejemplo en CI) tienen prioridad.
 cargarEnv({ path: fileURLToPath(new URL('../../.env', import.meta.url)), quiet: true });
+// Las pruebas nunca usan el Moodle del .env: cada una simula el suyo.
+delete process.env.MOODLE_URL;
+delete process.env.MOODLE_TOKEN;
 
 /**
  * Las pruebas de integración usan SIEMPRE la base smo_pruebas (nunca la de desarrollo):

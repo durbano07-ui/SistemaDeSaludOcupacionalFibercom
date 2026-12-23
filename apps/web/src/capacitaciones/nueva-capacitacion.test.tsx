@@ -54,7 +54,7 @@ async function abrirFormulario(usuario: ReturnType<typeof userEvent.setup>) {
 const siguiente = (modal: HTMLElement) => within(modal).getByRole('button', { name: 'Siguiente' });
 
 describe('Nueva capacitación', () => {
-  it('recorre los pasos y envía datos y archivos en un multipart', async () => {
+  it('recorre los pasos y envía los datos en un multipart', async () => {
     const usuario = userEvent.setup();
     let cuerpo: FormData | undefined;
     abrir({
@@ -64,12 +64,16 @@ describe('Nueva capacitación', () => {
           {
             id: 9,
             fecha: hoy,
+            hora: '08:00',
             tema: 'Trabajo seguro en altura',
             duracionMinutos: 120,
             detalle: null,
             matriculados: 2,
+            asistieron: null,
             registradoPor: 'Carlos',
             registradoEn: new Date().toISOString(),
+            moodle: { estado: 'creado', url: 'https://moodle.example.com/course/view.php?id=4' },
+            avisos: ['1 persona no se matriculó en Moodle porque no tiene correo registrado.'],
           },
           { status: 201 },
         );
@@ -94,38 +98,14 @@ describe('Nueva capacitación', () => {
     await usuario.click(within(temas).getByRole('button', { name: 'Agregar subtema' }));
     expect(within(temas).queryByText('Escribe el subtema')).not.toBeInTheDocument();
     await usuario.click(within(temas).getByRole('button', { name: 'Quitar el subtema 2' }));
+    await usuario.click(siguiente(modal));
+    expect(await within(temas).findByText('Escribe el subtema')).toBeInTheDocument();
     await usuario.type(within(temas).getByLabelText('Título'), 'Uso del arnés');
     await usuario.click(within(temas).getByRole('button', { name: 'Agregar subtema' }));
     await usuario.type(within(temas).getAllByLabelText('Título')[1]!, 'Rescate');
     await usuario.click(siguiente(modal));
 
-    // 3. Material: un grupo por tema; un archivo en el 1 y un enlace en el 2
-    const material = await within(modal).findByRole('region', { name: 'Material de estudio' });
-    const tema1 = within(material).getByRole('region', { name: 'Subtema 1' });
-    const tema2 = within(material).getByRole('region', { name: 'Subtema 2' });
-    expect(within(tema1).getByText('Subtema 1: Uso del arnés')).toBeInTheDocument();
-    const archivo = new File(['%PDF'], 'Presentación arnés.pdf', { type: 'application/pdf' });
-    await usuario.upload(tema1.querySelector('input[type="file"]')!, archivo);
-    expect(within(tema1).getByLabelText('Nombre')).toHaveValue('Presentación arnés');
-    await usuario.click(within(tema2).getByRole('button', { name: 'Agregar enlace' }));
-    await usuario.type(within(tema2).getByLabelText('Nombre'), 'Norma técnica');
-    await usuario.type(within(tema2).getByLabelText('Enlace'), 'no es un enlace');
-    await usuario.click(siguiente(modal));
-    expect(
-      await within(tema2).findByText('El enlace no es válido (debe empezar con https://)'),
-    ).toBeInTheDocument();
-    await usuario.clear(within(tema2).getByLabelText('Enlace'));
-    await usuario.type(within(tema2).getByLabelText('Enlace'), 'https://ejemplo.ec/norma');
-    await usuario.click(siguiente(modal));
-
-    // 4. Evaluación: en el tema 2
-    const evaluacion = await within(modal).findByRole('region', { name: 'Evaluación' });
-    const evaluacion2 = within(evaluacion).getByRole('region', { name: 'Subtema 2' });
-    await usuario.click(within(evaluacion2).getByRole('button', { name: 'Agregar actividad' }));
-    await usuario.type(within(evaluacion2).getByLabelText('Nombre'), 'Evaluación final');
-    await usuario.click(siguiente(modal));
-
-    // 5. Matrícula: hay que elegir a alguien
+    // 3. Matrícula: hay que elegir a alguien
     const matricula = await within(modal).findByRole('region', { name: 'Matrícula' });
     await usuario.click(within(modal).getByRole('button', { name: 'Registrar capacitación' }));
     expect(
@@ -141,28 +121,23 @@ describe('Nueva capacitación', () => {
     expect(
       await screen.findByText('Capacitación «Trabajo seguro en altura» registrada'),
     ).toBeInTheDocument();
+    expect(screen.getByText(/no se matriculó en Moodle/)).toBeInTheDocument();
+    // El material y las evaluaciones se cargan en el curso
+    expect(
+      screen.getByRole('link', { name: 'Agregar material y evaluaciones en Moodle' }),
+    ).toHaveAttribute('href', 'https://moodle.example.com/course/view.php?id=4');
     expect(JSON.parse(String(cuerpo!.get('datos')))).toEqual({
       tema: 'Trabajo seguro en altura',
       fecha: hoy,
+      hora: '08:00',
       duracionMinutos: 120,
       detalle: null,
       temas: [
-        {
-          titulo: 'Uso del arnés',
-          descripcion: null,
-          material: [{ tipo: 'archivo', titulo: 'Presentación arnés', archivo: 0 }],
-          actividades: [],
-        },
-        {
-          titulo: 'Rescate',
-          descripcion: null,
-          material: [{ tipo: 'enlace', titulo: 'Norma técnica', url: 'https://ejemplo.ec/norma' }],
-          actividades: [{ tipo: 'cuestionario', titulo: 'Evaluación final', instrucciones: null }],
-        },
+        { titulo: 'Uso del arnés', descripcion: null },
+        { titulo: 'Rescate', descripcion: null },
       ],
       personal: [1, 2],
     });
-    expect((cuerpo!.getAll('archivos')[0] as File).name).toBe('Presentación arnés.pdf');
   }, 30_000);
 
   it('no acepta una fecha pasada ni pasar sin temas', async () => {
@@ -196,7 +171,7 @@ describe('Nueva capacitación', () => {
     await usuario.selectOptions(within(modal).getByLabelText('Horas'), '1 h');
     await usuario.click(siguiente(modal));
     await usuario.type(await within(modal).findByLabelText('Título'), 'Estiramientos');
-    for (let i = 0; i < 3; i++) await usuario.click(siguiente(modal));
+    await usuario.click(siguiente(modal));
 
     const matricula = await within(modal).findByRole('region', { name: 'Matrícula' });
     await usuario.type(within(matricula).getByRole('searchbox'), 'mora');
@@ -226,7 +201,7 @@ describe('Nueva capacitación', () => {
     await usuario.selectOptions(within(modal).getByLabelText('Horas'), '1 h');
     await usuario.click(siguiente(modal));
     await usuario.type(await within(modal).findByLabelText('Título'), 'Estiramientos');
-    for (let i = 0; i < 3; i++) await usuario.click(siguiente(modal));
+    await usuario.click(siguiente(modal));
     const matricula = await within(modal).findByRole('region', { name: 'Matrícula' });
     await usuario.click(within(matricula).getByRole('button', { name: 'Seleccionar a todos' }));
     await usuario.click(within(modal).getByRole('button', { name: 'Registrar capacitación' }));

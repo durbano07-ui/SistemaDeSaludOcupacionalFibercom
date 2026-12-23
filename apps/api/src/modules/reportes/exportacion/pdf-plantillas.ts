@@ -56,7 +56,7 @@ function firmaReporte(e: Encabezado, ancho: number): Content {
 }
 
 /** Contenido del reporte con la cabecera, los datos del reporte, la firma y el pie. */
-function documento(e: Encabezado, horizontal: boolean, cuerpo: Content[]): Content {
+export function documento(e: Encabezado, horizontal: boolean, cuerpo: Content[]): Content {
   const ancho = horizontal ? ANCHO_UTIL.horizontal : ANCHO_UTIL.vertical;
   return [
     cabecera({
@@ -92,7 +92,7 @@ function documento(e: Encabezado, horizontal: boolean, cuerpo: Content[]): Conte
 }
 
 /** Título de sección con línea roja debajo. */
-const seccion = (titulo: string, ancho: number, saltoAntes = false): Content => ({
+export const seccion = (titulo: string, ancho: number, saltoAntes = false): Content => ({
   stack: [
     { text: titulo, bold: true, fontSize: 8.25, characterSpacing: 0.3, margin: [0, 0, 0, 2] },
     linea(ancho, 1.5, COLOR.rojo),
@@ -101,13 +101,16 @@ const seccion = (titulo: string, ancho: number, saltoAntes = false): Content => 
   ...(saltoAntes && { pageBreak: 'before' as const }),
 });
 
-type Celda = TableCell;
+export type Celda = TableCell;
 
 /** Celda numérica alineada a la derecha. */
-const n = (valor: string | number): ContentText => ({ text: String(valor), alignment: 'right' });
-const vacio = (columnas: number): Celda[] => [
+export const n = (valor: string | number): ContentText => ({
+  text: String(valor),
+  alignment: 'right',
+});
+export const vacio = (columnas: number, texto = 'Sin atenciones en el período'): Celda[] => [
   {
-    text: 'Sin atenciones en el período',
+    text: texto,
     italics: true,
     color: COLOR.gris,
     colSpan: columnas,
@@ -115,7 +118,7 @@ const vacio = (columnas: number): Celda[] => [
   ...Array.from({ length: columnas - 1 }, () => ({ text: '' })),
 ];
 /** Fila de totales: negrita y fondo gris. */
-const total = (celdas: (string | ContentText)[]): Celda[] =>
+export const total = (celdas: (string | ContentText)[]): Celda[] =>
   celdas.map((c) => ({
     ...(typeof c === 'string' ? { text: c } : c),
     bold: true,
@@ -123,7 +126,7 @@ const total = (celdas: (string | ContentText)[]): Celda[] =>
   }));
 
 /** Tabla con encabezado negro que se repite en cada página. */
-function tabla(
+export function tabla(
   encabezados: string[],
   filas: Celda[][],
   widths: ContentTable['table']['widths'] = encabezados.map(() => '*'),
@@ -165,7 +168,7 @@ const celdaCumple = (cumple: 'si' | 'no' | null): ContentText =>
       : { text: '—' };
 
 /** Tarjetas de totales en fila: borde gris, línea roja arriba, número grande. */
-function tarjetas(lista: [string, number][]): Content {
+export function tarjetas(lista: [string, string | number][]): Content {
   return {
     columns: lista.map(([titulo, valor]) => ({
       width: '*',

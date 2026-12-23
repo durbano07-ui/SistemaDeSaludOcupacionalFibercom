@@ -320,6 +320,12 @@
 
 // ------------------------------------------------------------------ modales
 .smo-modal {
+  // Abierta, la ventana no conserva el desplazamiento de la animación: un transform la volvería el
+  // marco de lo que se fija dentro, y la confirmación de cierre se centraría en ella y no en la pantalla.
+  &.is-visible .cds--modal-container {
+    transform: none;
+  }
+
   // El <form> que envuelve encabezado, cuerpo y pie no debe ser una fila más de la rejilla del
   // contenedor: así el cuerpo conserva su altura máxima y se desplaza cuando no cabe.
   .cds--modal-container > form,
@@ -329,6 +335,8 @@
 
   // Botones normales, alineados a la derecha
   .smo-modal__pie.cds--modal-footer {
+    // En pantallas angostas los botones que no caben bajan de fila
+    flex-wrap: wrap;
     justify-content: flex-end;
     gap: 0.5rem;
     padding-inline: 1rem;

@@ -46,6 +46,19 @@
   }
 }
 
+.smo-aviso-capacitacion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $spacing-05;
+  margin-block-end: $spacing-05;
+
+  // El texto del botón, en una sola línea
+  .cds--btn {
+    max-inline-size: none;
+  }
+}
+
 .smo-formulario-capacitacion {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -132,29 +145,6 @@
     inset-block-start: $spacing-03;
     inset-inline-end: $spacing-03;
   }
-
-  &__fila {
-    display: grid;
-    grid-template-columns: minmax(10rem, 1fr) 3fr;
-    gap: $spacing-05;
-
-    @media (width < 42rem) {
-      grid-template-columns: 1fr;
-    }
-  }
-
-  &__agregar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: stretch;
-    gap: $spacing-05;
-
-    .cds--file__drop-container {
-      flex: 1 1 18rem;
-      block-size: auto;
-      min-block-size: 3rem;
-    }
-  }
 }
 
 .smo-matricula {
@@ -209,31 +199,258 @@
   }
 }
 
+// Reportes: exportar arriba y tablas largas con su propio desplazamiento
+.smo-reporte-capacitaciones {
+  &__exportar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: $spacing-03;
+    margin-block: $spacing-05;
+  }
+
+  &__seccion {
+    margin-block: $spacing-06 $spacing-04;
+
+    @include type-style('heading-compact-02');
+  }
+
+  &__buscar {
+    max-inline-size: 28rem;
+    margin-block-end: $spacing-04;
+  }
+
+  &__lista {
+    max-block-size: 28rem;
+    overflow-y: auto;
+
+    thead th {
+      position: sticky;
+      inset-block-start: 0;
+      z-index: 1;
+    }
+  }
+}
+
+// Calificaciones: nombre fijo al desplazar y promedios resaltados
+.smo-calificaciones {
+  max-block-size: 32rem;
+  overflow: auto;
+
+  th,
+  td {
+    white-space: nowrap;
+  }
+
+  thead th {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 2;
+    vertical-align: bottom;
+  }
+
+  &__fecha {
+    display: block;
+    font-weight: 400;
+  }
+
+  // Elegir la capacitación y buscar, en una fila; en celular, uno debajo de otro
+  &__filtros {
+    display: grid;
+    grid-template-columns: minmax(14rem, 24rem) minmax(14rem, 28rem);
+    align-items: end;
+    gap: $spacing-05;
+    margin-block: $spacing-06 $spacing-03;
+
+    @media (width < 42rem) {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  // Nombre visible mientras se recorren las columnas
+  &__nombre {
+    position: sticky;
+    inset-inline-start: 0;
+    z-index: 1;
+    background-color: var(--cds-layer-01, #f4f4f4);
+  }
+
+  thead &__nombre {
+    z-index: 3;
+  }
+
+  // Columnas de promedio: fondo amarillo FIBERCOM suave y negrita
+  td#{&}__promedio,
+  th#{&}__promedio,
+  .cds--data-table &__promedio {
+    background-color: #fff1d6;
+    font-weight: 600;
+  }
+
+  &__nota {
+    margin-block-start: $spacing-03;
+  }
+}
+
+.smo-plan__acciones {
+  display: inline-flex;
+  gap: $spacing-02;
+}
+
+// Tomar asistencia: un cuadrito por persona
+// La ventana de asistencia no se estira sin fin en monitores anchos
+.smo-modal--asistencia .cds--modal-container {
+  @media (width >= 42rem) {
+    max-inline-size: 64rem;
+  }
+}
+
+// Confirmación al cerrar: ventana compacta y centrada en cualquier pantalla
+.smo-modal.smo-confirmar {
+  // Carbon la pega arriba en celulares
+  align-items: center;
+
+  .cds--modal-container {
+    inline-size: calc(100% - 2rem);
+    max-inline-size: 30rem;
+    block-size: auto;
+    max-block-size: calc(100% - 2rem);
+    position: relative;
+  }
+
+  .cds--modal-content {
+    min-block-size: 0;
+
+    p {
+      padding-inline-end: 0;
+    }
+
+    margin-block-end: 0;
+    padding-block-end: $spacing-05;
+  }
+
+  // Botones del mismo ancho que llenan el pie; en celular, uno debajo de otro con el principal arriba
+  .smo-modal__pie.cds--modal-footer {
+    flex-wrap: nowrap;
+    padding-block-start: 0;
+
+    .cds--btn {
+      flex: 1 1 0;
+      min-inline-size: 0;
+      white-space: nowrap;
+    }
+
+    @media (width < 30rem) {
+      flex-direction: column-reverse;
+
+      .cds--btn {
+        flex: none;
+        inline-size: 100%;
+      }
+    }
+  }
+}
+
+.smo-asistencia {
+  // Sigue a la vista al recorrer la lista
+  &__cabecera {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 2;
+    display: grid;
+    gap: $spacing-04;
+    padding-block-end: $spacing-03;
+    background-color: var(--cds-layer-01, #f4f4f4);
+    // Tapa también el margen superior del cuerpo del modal
+    box-shadow: 0 (-$spacing-03) 0 var(--cds-layer-01, #f4f4f4);
+  }
+
+  &__barra {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: $spacing-04;
+
+    // En celular, la búsqueda arriba y «Marcar todo» debajo, ambos a todo el ancho
+    @media (width < 30rem) {
+      grid-template-columns: 1fr;
+      gap: $spacing-03;
+
+      .cds--btn {
+        inline-size: 100%;
+        max-inline-size: none;
+      }
+    }
+  }
+
+  // El nombre y, si faltó, el motivo. El alto no cambia al aparecer el campo
+  &__fila {
+    display: flex;
+    align-items: center;
+    gap: $spacing-04;
+    min-block-size: 2.5rem;
+    padding-inline: $spacing-03;
+    border-block-end: 1px solid var(--cds-border-subtle);
+
+    &:hover {
+      background-color: var(--cds-layer-hover);
+    }
+
+    // Nombre y motivo en columnas fijas: los campos quedan alineados aunque los nombres varíen
+    > :first-child {
+      flex: 0 0 40%;
+      min-inline-size: 0;
+    }
+
+    > .cds--text-input-wrapper {
+      flex: 1 1 0;
+      min-inline-size: 0;
+    }
+
+    @media (width < 42rem) {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 0;
+
+      > :first-child,
+      > .cds--text-input-wrapper {
+        flex: none;
+      }
+
+      > .cds--text-input-wrapper {
+        margin-block-end: $spacing-03;
+      }
+    }
+  }
+
+  &__lista {
+    // Todo el nombre se puede pulsar
+    .cds--form-item.cds--checkbox-wrapper {
+      margin: 0;
+    }
+
+    .cds--checkbox-label {
+      inline-size: 100%;
+      padding-block: $spacing-03;
+      cursor: pointer;
+    }
+
+    // El cuadrito y su visto bajan lo mismo que el texto (el visto de Carbon va 3px más arriba)
+    .cds--checkbox-label::before {
+      margin-block-start: $spacing-03;
+    }
+
+    .cds--checkbox-label::after {
+      margin-block-start: calc(#{$spacing-03} - 0.1875rem);
+    }
+  }
+}
+
 // Duración: horas y minutos lado a lado
 .smo-duracion {
   &__campos {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: $spacing-03;
-  }
-}
-
-// Material y evaluación: un grupo por tema
-.smo-grupos-tema {
-  display: flex;
-  flex-direction: column;
-  gap: $spacing-06;
-}
-
-.smo-grupo-tema {
-  display: flex;
-  flex-direction: column;
-  gap: $spacing-04;
-  padding-block-start: $spacing-05;
-  border-block-start: 1px solid var(--cds-border-subtle-01);
-
-  &__titulo {
-    @include type-style('heading-compact-02');
   }
 }
 

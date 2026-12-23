@@ -1,6 +1,6 @@
 # MariaDB 11.4 para desarrollo local.
 # Uso (desde la raíz):  pnpm db:up   /   pnpm db:down
-# La primera vez carga bd/01 a 10 (31 tablas y el catálogo CIE-10) en smo_desarrollo
+# La primera vez carga bd/01 a 12 (37 tablas y el catálogo CIE-10) en smo_desarrollo
 # y crea smo_pruebas (pruebas de integración) con la misma estructura. Para recargarla desde cero:
 #   docker compose -f docker/docker-compose.dev.yml down -v && pnpm db:up
 name: smo
@@ -34,6 +34,11 @@ services:
       - ../bd/08-login-google.sql:/docker-entrypoint-initdb.d/08-login-google.sql:ro
       - ../bd/09-reunion-virtual.sql:/docker-entrypoint-initdb.d/09-reunion-virtual.sql:ro
       - ../bd/10-cie10-categorias.sql:/docker-entrypoint-initdb.d/10-cie10-categorias.sql:ro
+      - ../bd/11-capacitaciones.sql:/docker-entrypoint-initdb.d/11-capacitaciones.sql:ro
+      - ../bd/12-capacitacion-anexos.sql:/docker-entrypoint-initdb.d/12-capacitacion-anexos.sql:ro
+      - ../bd/13-capacitacion-asistencia.sql:/docker-entrypoint-initdb.d/13-capacitacion-asistencia.sql:ro
+      - ../bd/14-capacitacion-hora-seccion.sql:/docker-entrypoint-initdb.d/14-capacitacion-hora-seccion.sql:ro
+      - ../bd/15-capacitacion-plan-recordatorios.sql:/docker-entrypoint-initdb.d/15-capacitacion-plan-recordatorios.sql:ro
       - ./99-base-pruebas.sh:/docker-entrypoint-initdb.d/99-base-pruebas.sh:ro
     healthcheck:
       test: ['CMD', 'healthcheck.sh', '--connect', '--innodb_initialized']

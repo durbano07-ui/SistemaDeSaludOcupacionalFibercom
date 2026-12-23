@@ -20,9 +20,9 @@ const BORDE: Partial<ExcelJS.Borders> = {
   bottom: { style: 'thin', color: { argb: 'FF8D8D8D' } },
   right: { style: 'thin', color: { argb: 'FF8D8D8D' } },
 };
-const FORMATO_PORCENTAJE = '0.00%';
+export const FORMATO_PORCENTAJE = '0.00%';
 
-function nuevoLibro(): ExcelJS.Workbook {
+export function nuevoLibro(): ExcelJS.Workbook {
   const libro = new ExcelJS.Workbook();
   libro.creator = 'Sistema de Medicina Ocupacional — FIBERCOM';
   libro.created = new Date();
@@ -30,7 +30,7 @@ function nuevoLibro(): ExcelJS.Workbook {
 }
 
 /** Título, subtítulo, período y filtros (filas 1–3) a lo ancho de `columnas`. */
-function cabecera(hoja: ExcelJS.Worksheet, e: Encabezado, columnas: number): void {
+export function cabecera(hoja: ExcelJS.Worksheet, e: Encabezado, columnas: number): void {
   const lineas: [string, Partial<ExcelJS.Font>][] = [
     [e.titulo, { bold: true, size: 14 }],
     [SUBTITULO, { bold: true, size: 11 }],
@@ -46,7 +46,7 @@ function cabecera(hoja: ExcelJS.Worksheet, e: Encabezado, columnas: number): voi
 }
 
 /** Fila de encabezados: negrita, texto blanco sobre #1D1D1B, bordes finos. */
-function filaEncabezados(hoja: ExcelJS.Worksheet, titulos: string[]): ExcelJS.Row {
+export function filaEncabezados(hoja: ExcelJS.Worksheet, titulos: string[]): ExcelJS.Row {
   const fila = hoja.addRow(titulos);
   fila.eachCell((celda) => {
     celda.font = { bold: true, color: { argb: 'FFFFFFFF' } };
@@ -58,7 +58,7 @@ function filaEncabezados(hoja: ExcelJS.Worksheet, titulos: string[]): ExcelJS.Ro
   return fila;
 }
 
-function filaDatos(hoja: ExcelJS.Worksheet, valores: ExcelJS.CellValue[], negrita = false) {
+export function filaDatos(hoja: ExcelJS.Worksheet, valores: ExcelJS.CellValue[], negrita = false) {
   const fila = hoja.addRow(valores);
   for (let i = 1; i <= valores.length; i++) {
     const celda = fila.getCell(i);
@@ -72,18 +72,18 @@ function filaDatos(hoja: ExcelJS.Worksheet, valores: ExcelJS.CellValue[], negrit
   return fila;
 }
 
-function pie(hoja: ExcelJS.Worksheet, e: Encabezado): void {
+export function pie(hoja: ExcelJS.Worksheet, e: Encabezado): void {
   hoja.addRow([]);
   hoja.addRow([e.pie]).getCell(1).font = { italic: true, size: 9, color: { argb: 'FF525252' } };
 }
 
-function anchos(hoja: ExcelJS.Worksheet, valores: number[]): void {
+export function anchos(hoja: ExcelJS.Worksheet, valores: number[]): void {
   valores.forEach((ancho, i) => {
     hoja.getColumn(i + 1).width = ancho;
   });
 }
 
-async function aBuffer(libro: ExcelJS.Workbook): Promise<Buffer> {
+export async function aBuffer(libro: ExcelJS.Workbook): Promise<Buffer> {
   return Buffer.from(await libro.xlsx.writeBuffer());
 }
 

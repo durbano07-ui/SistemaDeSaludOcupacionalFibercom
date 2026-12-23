@@ -45,14 +45,14 @@ async function organizacion(prisma: PrismaService) {
 let secuencia = 0;
 /** Cédula válida (módulo 10) distinta en cada llamada. */
 export function cedulaNueva(): string {
-  for (;;) {
-    secuencia++;
-    const cuerpo = `${String(Date.now() % 1e7).padStart(7, '0')}${secuencia % 10}`.slice(-7);
-    for (let d = 0; d < 10; d++) {
-      const cedula = `09${cuerpo}${d}`;
-      if (esCedulaValida(cedula)) return cedula;
-    }
+  secuencia++;
+  // Menor que 6 000 000: con el tercer dígito desde 6 ninguna cédula es válida
+  const cuerpo = String((Date.now() + secuencia) % 6_000_000).padStart(7, '0');
+  for (let d = 0; d < 10; d++) {
+    const cedula = `09${cuerpo}${d}`;
+    if (esCedulaValida(cedula)) return cedula;
   }
+  throw new Error(`Sin dígito verificador para 09${cuerpo}`);
 }
 
 /** Usuario del sistema (con nombre de usuario), activo y sin bloqueo. */
