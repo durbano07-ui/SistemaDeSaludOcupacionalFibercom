@@ -15,6 +15,7 @@ vi.mock('../componentes/graficos/GraficoCarbon', () => ({ default: () => null })
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 /** La pantalla se carga de forma perezosa: la primera espera necesita más margen. */
@@ -760,17 +761,22 @@ describe('Pantalla Capacitaciones', () => {
   it('abre el curso de Moodle y crea el que quedó pendiente', async () => {
     const usuario = userEvent.setup();
     const url = 'https://moodle.example.com/course/view.php?id=7';
+    const entrar = 'https://moodle.example.com/local/smo/entrar.php?clave=abc&curso=7';
+    // La pestaña se abre al hacer clic y luego va al enlace de un solo uso
+    const pestana = { opener: {}, location: { href: '' }, close: vi.fn() };
+    vi.spyOn(window, 'open').mockReturnValue(pestana as unknown as Window);
     const pendiente = capacitacion(2, {
       tema: 'Pausas activas',
       moodle: { estado: 'pendiente', url: null },
     });
     let intentos = 0;
-    abrir({
+    const { fetchSimulado } = abrir({
       [LISTA_DICIEMBRE]: () =>
         Response.json([
           capacitacion(1, { moodle: { estado: 'creado', url } }),
           intentos < 2 ? pendiente : { ...pendiente, moodle: { estado: 'creado', url } },
         ]),
+      'POST /api/v1/capacitaciones/moodle/acceso': () => Response.json({ url: entrar }),
       'POST /api/v1/capacitaciones/2/moodle': () => {
         intentos += 1;
         return intentos === 1
@@ -783,13 +789,15 @@ describe('Pantalla Capacitaciones', () => {
       },
     });
 
-    const enlace = await screen.findByRole(
-      'link',
-      { name: 'Abrir en Moodle Uso de EPP en altura' },
-      CARGA,
+    await usuario.click(
+      await screen.findByRole('button', { name: 'Abrir en Moodle Uso de EPP en altura' }, CARGA),
     );
-    expect(enlace).toHaveAttribute('href', url);
-    expect(enlace).toHaveAttribute('target', '_blank');
+    await waitFor(() => expect(pestana.location.href).toBe(entrar));
+    expect(pestana.opener).toBeNull();
+    expect(fetchSimulado).toHaveBeenCalledWith(
+      '/api/v1/capacitaciones/moodle/acceso',
+      expect.objectContaining({ body: JSON.stringify({ idCapacitacion: 1 }) }),
+    );
 
     const crear = () =>
       screen.getByRole('button', { name: 'Pendiente: crear en Moodle Pausas activas' });
@@ -805,12 +813,33 @@ describe('Pantalla Capacitaciones', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('2 personas no se matricularon en Moodle.')).toBeInTheDocument();
     expect(
-      await screen.findByRole('link', { name: 'Abrir en Moodle Pausas activas' }),
+      await screen.findByRole('button', { name: 'Abrir en Moodle Pausas activas' }),
     ).toBeInTheDocument();
 
     // Al eliminar se advierte que también se borra el curso
     await usuario.click(screen.getByRole('button', { name: 'Eliminar Uso de EPP en altura' }));
     expect(await screen.findByText(/También se elimina su curso en Moodle/)).toBeInTheDocument();
+  });
+
+  it('va a Moodle sin contraseña y avisa si no se puede', async () => {
+    const usuario = userEvent.setup();
+    const pestana = { opener: {}, location: { href: '' }, close: vi.fn() };
+    vi.spyOn(window, 'open').mockReturnValue(pestana as unknown as Window);
+    const { fetchSimulado } = abrir({
+      'POST /api/v1/capacitaciones/moodle/acceso': () =>
+        problema(400, 'Bad Request', {
+          detail: 'Para entrar a Moodle necesitas un correo registrado en tu usuario.',
+        }),
+    });
+
+    await usuario.click(await screen.findByRole('button', { name: 'Ir a Moodle' }, CARGA));
+    expect(await screen.findByText('No se pudo entrar a Moodle')).toBeInTheDocument();
+    expect(screen.getByText(/necesitas un correo registrado/)).toBeInTheDocument();
+    expect(pestana.close).toHaveBeenCalled();
+    expect(fetchSimulado).toHaveBeenCalledWith(
+      '/api/v1/capacitaciones/moodle/acceso',
+      expect.objectContaining({ body: JSON.stringify({ idCapacitacion: null }) }),
+    );
   });
 
   it('edita, quita y agrega subtemas', async () => {

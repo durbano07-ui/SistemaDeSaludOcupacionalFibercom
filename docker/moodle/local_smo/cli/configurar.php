@@ -2,8 +2,11 @@
 // Prepara un Moodle para la integración: servicios web (REST), un rol y una cuenta con los permisos
 // justos, el servicio con las funciones que usa la API y su token. Se puede ejecutar varias veces.
 // Escribe SOLO el token en la salida estándar; lo demás va a la de errores.
+// Uso, desde la carpeta de Moodle: php local/smo/cli/configurar.php > token.txt
 define('CLI_SCRIPT', true);
-require('/var/www/html/config.php');
+// En hostings donde el php de las tareas de cron es el de la web (CGI), STDERR no existe
+defined('STDERR') || define('STDERR', fopen('php://stderr', 'w'));
+require(__DIR__ . '/../../../config.php');
 require_once($CFG->libdir . '/adminlib.php');
 require_once($CFG->dirroot . '/user/lib.php');
 require_once($CFG->dirroot . '/webservice/lib.php');
@@ -76,7 +79,7 @@ const FUNCIONES_ASISTENCIA = [
     'mod_attendance_get_sessions',
     'mod_attendance_update_user_status',
 ];
-// Complemento propio (docker/moodle/local_smo → local/smo): el motivo de las ausencias
+// Complemento propio (local_smo, en local/smo): el motivo de las ausencias
 const FUNCIONES_SMO = ['local_smo_guardar_observaciones'];
 $asistencia = core_component::get_component_directory('mod_attendance') !== null;
 if (!$asistencia) {
@@ -177,6 +180,11 @@ $token = $DB->get_field('external_tokens', 'token', [
     'userid' => $cuenta->id,
     'tokentype' => EXTERNAL_TOKEN_PERMANENT,
 ], IGNORE_MULTIPLE) ?: \core_external\util::generate_token(EXTERNAL_TOKEN_PERMANENT, $servicio, $cuenta->id, $sistema);
+
+// Entrar a Moodle desde el sistema sin contraseña (local_smo 1.3)
+if ($smo && class_exists('\\local_smo\\integracion')) {
+    \local_smo\integracion::permitir_acceso();
+}
 
 purge_all_caches();
 fwrite(STDERR, "Moodle {$CFG->release} listo para la integración\n");

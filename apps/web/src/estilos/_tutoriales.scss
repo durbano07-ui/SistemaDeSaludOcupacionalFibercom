@@ -1,0 +1,196 @@
+@use '@carbon/react/scss/spacing' as *;
+@use '@carbon/react/scss/type' as *;
+
+// Tutoriales: lista de guías interactivas agrupadas por módulo, y el globo de la guía (driver.js).
+
+.smo-tutoriales {
+  max-inline-size: 72rem;
+
+  // En /medico la página pone su propio margen; en /admin lo pone el layout
+  .smo-medico-contenido & {
+    padding: $spacing-06 $spacing-07 $spacing-07;
+
+    @media (width < 42rem) {
+      padding-inline: $spacing-05;
+    }
+  }
+
+  &__grupo {
+    display: flex;
+    flex-direction: column;
+    gap: $spacing-04;
+  }
+
+  &__modulo {
+    @include type-style('heading-02');
+  }
+
+  &__lista {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
+    gap: $spacing-04;
+  }
+
+  &__tarjeta.cds--tile {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: $spacing-05;
+    block-size: 100%;
+  }
+
+  &__datos {
+    display: flex;
+    flex-direction: column;
+    gap: $spacing-03;
+  }
+
+  &__titulo {
+    @include type-style('heading-compact-02');
+  }
+
+  &__resumen {
+    color: var(--cds-text-secondary);
+  }
+
+  &__acciones {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: $spacing-02;
+
+    > .cds--tag {
+      margin-inline-end: auto;
+    }
+  }
+
+  // Editor
+  &__editor {
+    display: flex;
+    flex-direction: column;
+    gap: $spacing-06;
+  }
+
+  &__fila {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: $spacing-05;
+
+    @media (width < 42rem) {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  &__pasos-editor {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: $spacing-05;
+
+    > ol {
+      display: flex;
+      flex-direction: column;
+      gap: $spacing-05;
+      align-self: stretch;
+    }
+  }
+
+  &__paso-editor {
+    display: flex;
+    flex-direction: column;
+    gap: $spacing-04;
+    padding: $spacing-05;
+    border: 1px solid var(--cds-border-subtle-01);
+  }
+
+  &__acciones-paso {
+    display: flex;
+    justify-content: flex-end;
+    gap: $spacing-02;
+  }
+}
+
+.smo-texto-error {
+  @include type-style('helper-text-01');
+
+  color: var(--cds-text-error);
+}
+
+// Globo de la guía: tipografía y colores del sistema en lugar de los de driver.js
+.driver-popover.smo-guia {
+  --driver-popover-font-family: 'IBM Plex Sans', system-ui, sans-serif;
+
+  max-inline-size: 22rem;
+  padding: $spacing-05;
+  border-radius: 0;
+  border-block-start: 3px solid var(--smo-rojo);
+  color: var(--cds-text-primary);
+
+  .driver-popover-title {
+    @include type-style('heading-compact-02');
+
+    padding-inline-end: $spacing-06;
+  }
+
+  .driver-popover-description {
+    @include type-style('body-compact-01');
+
+    margin-block-start: $spacing-03;
+
+    p + p {
+      margin-block-start: $spacing-03;
+    }
+  }
+
+  .smo-guia__nota {
+    color: var(--cds-text-secondary);
+    font-style: italic;
+  }
+
+  .driver-popover-progress-text {
+    @include type-style('label-01');
+
+    color: var(--cds-text-secondary);
+  }
+
+  .driver-popover-footer {
+    margin-block-start: $spacing-05;
+  }
+
+  .driver-popover-footer button {
+    @include type-style('body-compact-01');
+
+    padding: $spacing-02 $spacing-04;
+    border: 1px solid var(--smo-rojo);
+    border-radius: 0;
+    background-color: transparent;
+    color: var(--smo-rojo);
+    text-shadow: none;
+
+    &:hover {
+      background-color: var(--cds-layer-hover-01);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--cds-focus);
+      outline-offset: 1px;
+    }
+  }
+
+  .driver-popover-footer .driver-popover-next-btn {
+    background-color: var(--smo-rojo);
+    color: var(--cds-text-on-color);
+
+    &:hover {
+      background-color: var(--smo-rojo-hover);
+    }
+  }
+
+  .driver-popover-footer .driver-popover-btn-disabled {
+    opacity: 0.4;
+  }
+
+  .driver-popover-close-btn {
+    color: var(--cds-icon-secondary);
+  }
+}

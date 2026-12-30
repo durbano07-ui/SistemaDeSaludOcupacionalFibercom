@@ -1,14 +1,18 @@
 <?php
 // Imagen de FIBERCOM en Moodle: nombre, logos, colores (los de apps/web/src/estilos/_tema.scss),
 // idioma español y página de inicio. Se puede ejecutar varias veces.
+// Uso, desde la carpeta de Moodle: php local/smo/cli/marca.php
 define('CLI_SCRIPT', true);
-require('/var/www/html/config.php');
+// En hostings donde el php de las tareas de cron es el de la web (CGI), STDERR no existe
+defined('STDERR') || define('STDERR', fopen('php://stderr', 'w'));
+require(__DIR__ . '/../../../config.php');
 require_once($CFG->libdir . '/adminlib.php');
 require_once($CFG->dirroot . '/course/lib.php');
 
 const ROJO = '#c14130';
-const LOGO = '/tmp/logo.png';
-const ICONO = '/tmp/icono.png';
+// Los pone en el complemento docker/moodle/empaquetar.sh (o instalar.sh, en el Moodle de prueba)
+const LOGO = __DIR__ . '/../marca/logo.png';
+const ICONO = __DIR__ . '/../marca/icono.png';
 
 \core\session\manager::set_user(get_admin());
 

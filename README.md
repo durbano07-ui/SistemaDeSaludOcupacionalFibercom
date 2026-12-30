@@ -272,6 +272,11 @@ las capacitaciones se registran solo aquí.
   10 minutos; cada uno se envía una sola vez). Llevan tema, fecha, hora, duración, subtemas y el enlace al
   curso de Moodle. Necesitan el correo configurado (`SMTP_*`); en desarrollo llegan a Mailpit
   (http://localhost:8025).
+- **Entrar a Moodle sin contraseña:** «Ir a Moodle» y el ícono del curso en la tabla abren Moodle con
+  la cuenta propia de quien usa el sistema (`POST /capacitaciones/moodle/acceso`, en auditoría como
+  `iniciar_sesion`). La API pide a Moodle un enlace de un solo uso que vale un minuto
+  (`local_smo_enlace_acceso`, local_smo 1.3) y `local/smo/entrar.php` inicia la sesión. Si la persona
+  aún no tiene cuenta, se le crea con su cédula. Nunca sirve para administradores de Moodle.
 - **Si Moodle falla**, la capacitación se guarda y queda «Pendiente»; «Crear en Moodle» reintenta sin
   duplicar nada. Al eliminar una capacitación se elimina también su curso.
 
@@ -283,8 +288,55 @@ pnpm moodle:instalar   # instala Moodle 4.5 y escribe MOODLE_URL y MOODLE_TOKEN 
 pnpm moodle:up         # después, solo para encenderlo (y moodle:down para apagarlo)
 ```
 
-Queda en <http://localhost:8088>, en español y con la imagen de FIBERCOM (`docker/moodle/marca.php`). Tras instalarlo hay que reiniciar la API. En un Moodle real,
-`docker/moodle/configurar.php` muestra el rol, los permisos y las funciones que necesita el token.
+Queda en <http://localhost:8088>, en español y con la imagen de FIBERCOM. Tras instalarlo hay que reiniciar la API.
+
+### Moodle en producción (cPanel)
+
+Moodle **4.5** (la misma versión que el de prueba), instalado con Softaculous en un subdominio
+(`https://capacitaciones.fibercom.ec`), con la tarea de cron cada minuto que Softaculous crea.
+
+1. `pnpm moodle:empaquetar` deja en `salida/moodle/` `mod_attendance.zip` (Asistencia) y `local_smo.zip`
+   (complemento propio, con la imagen de FIBERCOM y los scripts de configuración en `cli/`).
+2. En Moodle: Administración del sitio → Extensiones → Instalar complementos: subir primero
+   `mod_attendance.zip` y después `local_smo.zip`, y confirmar la actualización.
+3. Sin terminal, los scripts se ejecutan con dos tareas de cron temporales (cPanel → Cron Jobs), con
+   el mismo `php` que usa la tarea de Moodle:
+
+   ```bash
+   php -q ~/capacitaciones.fibercom.ec/local/smo/cli/marca.php > ~/smo-marca.log 2>&1
+   php -q ~/capacitaciones.fibercom.ec/local/smo/cli/configurar.php > ~/smo-token.txt 2> ~/smo-configurar.log
+   ```
+
+   `marca.php` pone el idioma, los logos, los colores y el diseño de la página de acceso;
+   `configurar.php` crea la cuenta `smo_integracion` con sus permisos y escribe solo el token. Se pueden
+   repetir. Después se borran las dos tareas y los archivos (`smo-token.txt` tiene el token).
+
+4. En el `.env` del sistema: `MOODLE_URL=https://capacitaciones.fibercom.ec` y `MOODLE_TOKEN`, y se
+   reinicia la aplicación. El correo de Moodle se configura en Servidor → Correo saliente.
+
+Para actualizar `local_smo`, se sube el zip nuevo igual que en el paso 2. Lo que necesita la cuenta de
+la integración (por ejemplo, el permiso para dar enlaces de la versión 1.3) lo aplica el cron de Moodle
+en el minuto siguiente: no hace falta repetir el paso 3.
+
+## Tutoriales
+
+Guías interactivas (`bd/16`, tablas `tutorial` y `tutorial_paso`): el usuario elige un tutorial y el
+sistema lo lleva por la pantalla real, resaltando paso a paso cada botón o campo con
+[driver.js](https://driverjs.com) (MIT). El script trae los tutoriales iniciales de cada módulo.
+
+- **Dónde:** el médico y el apoyo los abren con el botón «?» del encabezado, junto a «Otras funciones» (`/medico/tutoriales`); el
+  administrador, en su navegación lateral (`/admin/tutoriales`).
+- **Cómo guía:** si el elemento está en otra pantalla, lleva a ella; si todavía no está (por ejemplo,
+  dentro de una ventana que hay que abrir), lo espera; y cuando aparece el del paso siguiente, avanza
+  solo. La página se puede usar durante todo el recorrido. driver.js se descarga solo al iniciar uno.
+- **Qué se puede resaltar:** la lista está en `packages/shared/src/tutoriales/anclas.ts`; cada elemento
+  lleva en la web el atributo `data-tutorial` (función `ancla()`). Para ofrecer uno nuevo, se agrega a la
+  lista y se marca en su componente.
+- **Quién ve qué:** General y Capacitaciones, cualquiera; Atenciones, quien tiene `datos_clinicos`;
+  Reportes, quien tiene `reportes`; Administración, solo el administrador.
+- **Edición:** solo el administrador crea, edita y elimina tutoriales (`POST/PUT/DELETE /tutoriales`, en
+  auditoría como módulo `tutoriales`): en cada paso escribe el texto y elige qué se resalta. Desmarcar
+  «Publicado» lo deja como borrador. Los de las pantallas del médico se prueban con una cuenta de médico.
 
 ## Reportes y estadísticas
 

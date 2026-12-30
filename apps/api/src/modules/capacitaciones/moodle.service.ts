@@ -1,5 +1,7 @@
 import {
   BadGatewayException,
+  BadRequestException,
+  ForbiddenException,
   Inject,
   Injectable,
   Logger,
@@ -99,6 +101,8 @@ const SIGLAS: Record<EstadoAsistencia, string[]> = {
 const SESION = 'Registrada en el Sistema de Medicina Ocupacional';
 /** Del complemento propio (docker/moodle/local_smo): mod_attendance no recibe observaciones. */
 const GUARDAR_OBSERVACIONES = 'local_smo_guardar_observaciones';
+/** Del complemento propio (local_smo 1.3): enlace de un solo uso para entrar sin contraseña. */
+const ENLACE_ACCESO = 'local_smo_enlace_acceso';
 
 interface SesionAsistencia {
   id: number;
@@ -368,6 +372,51 @@ export class MoodleService {
       notas.set(u.userid, { items: propias, total });
     }
     return { items: [...items].map(([id, nombre]) => ({ id, nombre })), notas };
+  }
+
+  /**
+   * Enlace de un solo uso (vale un minuto) para que la persona entre a Moodle con su cuenta sin
+   * escribir la contraseña: quien lo pide ya inició sesión en el sistema. Lleva al curso si se
+   * indica. Si aún no tiene cuenta, se le crea (como al matricularla).
+   */
+  async enlaceAcceso(persona: PersonaMoodle, idCurso: number | null): Promise<string> {
+    let id = (await this.buscarCuentas([persona])).get(persona.cedula);
+    if (!id) {
+      if (!persona.correo) {
+        throw new BadRequestException(
+          'Para entrar a Moodle necesitas un correo registrado en tu usuario.',
+        );
+      }
+      id = (await this.cuentas([persona])).ids[0];
+      if (!id) {
+        throw new BadRequestException(
+          'Moodle no aceptó crear tu cuenta: revisa que tu correo registrado sea válido.',
+        );
+      }
+    }
+    try {
+      const { url } = await this.llamar<{ url: string }>(ENLACE_ACCESO, {
+        userid: id,
+        courseid: idCurso ?? 0,
+      });
+      return url;
+    } catch (error) {
+      if (error instanceof ErrorMoodle && error.codigo === 'cuentanopermitida') {
+        throw new ForbiddenException(
+          'Tu cuenta de Moodle es de administración: entra a Moodle con su usuario y contraseña.',
+        );
+      }
+      // Sin el complemento actualizado, Moodle rechaza la función como si faltara un permiso
+      if (
+        error instanceof ServiceUnavailableException &&
+        !(await this.sitio()).functions.some((f) => f.name === ENLACE_ACCESO)
+      ) {
+        throw new ServiceUnavailableException(
+          'Para entrar desde el sistema hay que actualizar en Moodle el complemento del sistema (local_smo 1.3).',
+        );
+      }
+      throw error;
+    }
   }
 
   /** Id de la cuenta de Moodle de cada persona que ya la tiene, por cédula. */

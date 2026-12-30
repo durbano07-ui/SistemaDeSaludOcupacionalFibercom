@@ -1,7 +1,7 @@
-import { fechaLocal, type PersonalCapacitacion, sumarDias } from '@smo/shared';
-import { screen, within } from '@testing-library/react';
+import { fechaLocal, instanteDeHoraLocal, type PersonalCapacitacion, sumarDias } from '@smo/shared';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { problema, renderizarEn, USUARIO_MEDICO } from '../test/renderizar';
 
@@ -54,6 +54,13 @@ async function abrirFormulario(usuario: ReturnType<typeof userEvent.setup>) {
 const siguiente = (modal: HTMLElement) => within(modal).getByRole('button', { name: 'Siguiente' });
 
 describe('Nueva capacitación', () => {
+  // El formulario empieza hoy a las 08:00: se fija la hora del reloj para que esa hora no haya pasado
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(instanteDeHoraLocal(`${hoy}T07:00`));
+  });
+  afterEach(() => vi.useRealTimers());
+
   it('recorre los pasos y envía los datos en un multipart', async () => {
     const usuario = userEvent.setup();
     let cuerpo: FormData | undefined;
@@ -112,9 +119,7 @@ describe('Nueva capacitación', () => {
       await within(matricula).findByText('Elige al menos una persona para matricular'),
     ).toBeInTheDocument();
     await usuario.selectOptions(within(matricula).getByLabelText('Base'), 'Guaranda');
-    await usuario.click(
-      within(matricula).getByRole('button', { name: 'Seleccionar a los 2 mostrados' }),
-    );
+    await usuario.click(within(matricula).getByRole('button', { name: 'Marcar los 2 mostrados' }));
     expect(within(matricula).getByText('2 personas seleccionadas')).toBeInTheDocument();
     await usuario.click(within(modal).getByRole('button', { name: 'Registrar capacitación' }));
 
@@ -124,8 +129,8 @@ describe('Nueva capacitación', () => {
     expect(screen.getByText(/no se matriculó en Moodle/)).toBeInTheDocument();
     // El material y las evaluaciones se cargan en el curso
     expect(
-      screen.getByRole('link', { name: 'Agregar material y evaluaciones en Moodle' }),
-    ).toHaveAttribute('href', 'https://moodle.example.com/course/view.php?id=4');
+      screen.getByRole('button', { name: 'Agregar material y evaluaciones en Moodle' }),
+    ).toBeEnabled();
     expect(JSON.parse(String(cuerpo!.get('datos')))).toEqual({
       tema: 'Trabajo seguro en altura',
       fecha: hoy,
@@ -140,7 +145,7 @@ describe('Nueva capacitación', () => {
     });
   }, 30_000);
 
-  it('no acepta una fecha pasada ni pasar sin temas', async () => {
+  it('no acepta una fecha ni una hora pasadas, ni pasar sin temas', async () => {
     const usuario = userEvent.setup();
     abrir();
     const modal = await abrirFormulario(usuario);
@@ -154,8 +159,20 @@ describe('Nueva capacitación', () => {
       await within(modal).findByText('La fecha no puede ser anterior a hoy'),
     ).toBeInTheDocument();
 
+    // Hoy solo se ofrecen los horarios que aún no pasan; la hora elegida que ya pasó se cambia sola
+    vi.setSystemTime(instanteDeHoraLocal(`${hoy}T12:18`));
     await usuario.clear(within(modal).getByLabelText('Fecha'));
     await usuario.type(within(modal).getByLabelText('Fecha'), hoy);
+    const hora = within(modal).getByLabelText<HTMLSelectElement>('Hora de inicio');
+    await waitFor(() => expect(hora.value).toBe('12:30'));
+    const horarios = within(hora)
+      .getAllByRole('option')
+      .map((o) => o.textContent);
+    expect(horarios).not.toContain('10:00');
+    expect(horarios).not.toContain('12:15');
+    expect(horarios[0]).toBe('12:30');
+    expect(within(modal).getByLabelText('Fecha')).toHaveAttribute('min', hoy);
+    await usuario.selectOptions(hora, '14:00');
     await usuario.click(siguiente(modal));
     const temas = await within(modal).findByRole('region', { name: 'Subtemas' });
     await usuario.click(within(temas).getByRole('button', { name: 'Quitar el subtema 1' }));
@@ -182,9 +199,9 @@ describe('Nueva capacitación', () => {
     expect(within(matricula).getByText('1 persona elegida no tiene correo')).toBeInTheDocument();
 
     await usuario.clear(within(matricula).getByRole('searchbox'));
-    await usuario.click(within(matricula).getByRole('button', { name: 'Seleccionar a todos' }));
+    await usuario.click(within(matricula).getByRole('button', { name: 'Marcar todo' }));
     expect(within(matricula).getByText('3 personas seleccionadas')).toBeInTheDocument();
-    await usuario.click(within(matricula).getByRole('button', { name: 'Quitar a todos' }));
+    await usuario.click(within(matricula).getByRole('button', { name: 'Desmarcar todo' }));
     expect(within(matricula).getByText('0 personas seleccionadas')).toBeInTheDocument();
   });
 
@@ -203,7 +220,7 @@ describe('Nueva capacitación', () => {
     await usuario.type(await within(modal).findByLabelText('Título'), 'Estiramientos');
     await usuario.click(siguiente(modal));
     const matricula = await within(modal).findByRole('region', { name: 'Matrícula' });
-    await usuario.click(within(matricula).getByRole('button', { name: 'Seleccionar a todos' }));
+    await usuario.click(within(matricula).getByRole('button', { name: 'Marcar todo' }));
     await usuario.click(within(modal).getByRole('button', { name: 'Registrar capacitación' }));
 
     const temas = await within(modal).findByRole('region', { name: 'Subtemas' });

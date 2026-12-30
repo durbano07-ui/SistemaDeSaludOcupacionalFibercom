@@ -32,6 +32,7 @@ import { useEffect, useState } from 'react';
 import { useAuth } from '../auth/useAuth';
 import { type FiltrosUsuarios, useOpcionesUsuarios, useUsuarios } from '../lib/consultas-usuarios';
 import { formatearFechaHora } from '../lib/fecha';
+import { ancla } from '../tutoriales/ancla';
 import {
   ModalContrasena,
   ModalEstado,
@@ -126,6 +127,7 @@ export default function PaginaUsuarios() {
           </p>
         </div>
         <Button
+          {...ancla('usuarios.nuevo')}
           renderIcon={Add}
           disabled={!opciones.isSuccess}
           onClick={() => abrir({ tipo: 'crear' })}
@@ -165,7 +167,7 @@ export default function PaginaUsuarios() {
       </div>
 
       <Tile className="smo-contenedor smo-admin__tabla">
-        <div className="smo-usuarios__filtros">
+        <div className="smo-usuarios__filtros" {...ancla('usuarios.buscar')}>
           <Search
             id="buscar-usuario"
             size="lg"
@@ -229,7 +231,7 @@ export default function PaginaUsuarios() {
           </div>
         ) : (
           <>
-            <div className="smo-tabla-desplazable">
+            <div className="smo-tabla-desplazable" {...ancla('usuarios.tabla')}>
               <Table size="lg" aria-label="Usuarios">
                 <TableHead>
                   <TableRow>

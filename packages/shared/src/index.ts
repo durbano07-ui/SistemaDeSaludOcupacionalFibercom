@@ -24,6 +24,8 @@ export * from './pacientes/paciente.schema.js';
 export * from './reportes/calculos.js';
 export * from './reportes/reportes.schema.js';
 export * from './salud/salud.schema.js';
+export * from './tutoriales/anclas.js';
+export * from './tutoriales/tutorial.schema.js';
 export * from './usuarios/usuario.schema.js';
 export * from './validadores/cedula.js';
 export * from './validadores/formulario.js';

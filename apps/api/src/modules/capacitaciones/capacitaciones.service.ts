@@ -8,12 +8,14 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import {
+  type AccesoMoodle,
   type AnexoCapacitacion,
   type AsistenteCapacitacion,
   asistio,
   type Capacitacion,
   type CapacitacionEdicion,
   capacitacionIniciada,
+  type EnlaceMoodle,
   type FiltrosCapacitaciones,
   type NuevaCapacitacion,
   type PersonalCapacitacion,
@@ -27,10 +29,11 @@ import { PdfService } from '../../common/pdf/pdf.service.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
+import { controlDeCambios, type RegistroCambio } from './control-cambios.js';
 import {
   contenidoInforme,
   encabezadoInforme,
-  MARGENES_INFORME,
+  margenesInforme,
   pieInforme,
 } from './informe-capacitacion.js';
 import {
@@ -164,6 +167,36 @@ export class CapacitacionesService {
           : { estado: 'pendiente', url: null },
       avisos,
     };
+  }
+
+  /**
+   * Enlace de un solo uso para que quien usa el sistema entre a Moodle con su cuenta sin escribir
+   * la contraseña; con `idCapacitacion`, al curso de esa capacitación (si ya está creado).
+   */
+  async accesoMoodle(idUsuario: number, { idCapacitacion }: AccesoMoodle): Promise<EnlaceMoodle> {
+    if (!this.moodle.configurado()) throw new ServiceUnavailableException(MENSAJE_SIN_MOODLE);
+    let idCurso: number | null = null;
+    if (idCapacitacion) {
+      const c = await this.prisma.capacitacion.findUnique({
+        where: { idCapacitacion },
+        select: { idCursoMoodle: true },
+      });
+      if (!c) throw new NotFoundException('La capacitación no existe');
+      idCurso = c.idCursoMoodle;
+    }
+    const persona = await this.prisma.usuario.findUniqueOrThrow({
+      where: { idUsuario },
+      select: PERSONA_MOODLE,
+    });
+    const url = await this.moodle.enlaceAcceso(persona, idCurso);
+    await this.auditoria.registrar({
+      modulo: MODULO,
+      accion: 'iniciar_sesion',
+      entidad: 'moodle',
+      ...(idCapacitacion && { idEntidad: idCapacitacion }),
+      descripcion: 'Entrar a Moodle desde el sistema',
+    });
+    return { url };
   }
 
   /**
@@ -452,9 +485,11 @@ export class CapacitacionesService {
         matriculas: SELECCION_ASISTENTES,
         temas: { select: { titulo: true }, orderBy: { orden: 'asc' } },
         anexos: { select: { archivo: true }, orderBy: { idAnexo: 'asc' } },
+        registradoEn: true,
       },
     });
     if (!c) throw new NotFoundException('La capacitación no existe');
+    const cambios = controlDeCambios(await this.historial(id), c.registradoEn);
 
     const usuario = await this.prisma.usuario.findUnique({
       where: { idUsuario },
@@ -487,9 +522,9 @@ export class CapacitacionesService {
       {
         titulo: `Informe de capacitación — ${c.tema}`,
         pie: '',
-        margenes: MARGENES_INFORME,
-        encabezadoPagina: encabezadoInforme,
-        piePagina: pieInforme,
+        margenes: margenesInforme(cambios),
+        encabezadoPagina: encabezadoInforme(cambios.at(-1)!),
+        piePagina: pieInforme(cambios),
       },
     );
 
@@ -501,6 +536,29 @@ export class CapacitacionesService {
       descripcion: `Informe de la capacitación ${c.tema}`,
     });
     return { contenido, nombre: `informe-capacitacion-${fecha}-${id}.pdf` };
+  }
+
+  /**
+   * Lo que cambió la capacitación, según la auditoría: crearla, editarla, la asistencia y las fotos
+   * (al quitar una foto se registra con el id de la foto; la capacitación va en el valor anterior).
+   */
+  private historial(id: number): Promise<RegistroCambio[]> {
+    return this.prisma.auditoria.findMany({
+      where: {
+        modulo: MODULO,
+        OR: [
+          { entidad: ENTIDAD, idEntidad: String(id), accion: { in: ['crear', 'actualizar'] } },
+          { entidad: 'capacitacion_anexo', idEntidad: String(id), accion: 'crear' },
+          {
+            entidad: 'capacitacion_anexo',
+            accion: 'desactivar',
+            valorAnterior: { startsWith: `{"capacitacion":${id},` },
+          },
+        ],
+      },
+      select: { fecha: true, accion: true, entidad: true, valorAnterior: true, valorNuevo: true },
+      orderBy: [{ fecha: 'asc' }, { idAuditoria: 'asc' }],
+    });
   }
 
   async listar(filtros: FiltrosCapacitaciones): Promise<Capacitacion[]> {

@@ -19,6 +19,7 @@ import { LogsModule } from './modules/logs/logs.module.js';
 import { PacientesModule } from './modules/pacientes/pacientes.module.js';
 import { ReportesModule } from './modules/reportes/reportes.module.js';
 import { SaludModule } from './modules/salud/salud.module.js';
+import { TutorialesModule } from './modules/tutoriales/tutoriales.module.js';
 import { UsuariosModule } from './modules/usuarios/usuarios.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 
@@ -70,6 +71,7 @@ export class AppModule {
         LogsModule,
         BaseDatosModule,
         CapacitacionesModule,
+        TutorialesModule,
       ],
       providers: [{ provide: ENTORNO, useValue: entorno }],
       exports: [ENTORNO],

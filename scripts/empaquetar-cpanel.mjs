@@ -54,7 +54,8 @@ ejecutar('pnpm', ['--filter', '@smo/api', 'build']);
 ejecutar('pnpm', ['--filter', '@smo/web', 'build']);
 
 // 2. Carpeta de la aplicación
-rmSync(SALIDA, { recursive: true, force: true });
+// Solo su carpeta: en salida/ quedan también los complementos de Moodle (pnpm moodle:empaquetar)
+rmSync(APP, { recursive: true, force: true });
 mkdirSync(APP, { recursive: true });
 const soloJs = (origen) => statSync(origen).isDirectory() || origen.endsWith('.js');
 cpSync(join(RAIZ, 'apps/api/dist'), join(APP, 'dist'), { recursive: true, filter: soloJs });

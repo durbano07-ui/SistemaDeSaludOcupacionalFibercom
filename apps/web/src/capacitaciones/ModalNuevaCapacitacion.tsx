@@ -12,7 +12,7 @@ import {
   TextArea,
   TextInput,
 } from '@carbon/react';
-import { type Capacitacion, HORA_POR_DEFECTO, LIMITES_CAPACITACION } from '@smo/shared';
+import { type Capacitacion, LIMITES_CAPACITACION } from '@smo/shared';
 import { useState } from 'react';
 import {
   Controller,
@@ -25,17 +25,21 @@ import {
 import { ErrorApi } from '../lib/api';
 import { useCrearCapacitacion } from '../lib/consultas-capacitaciones';
 import { useFormulario } from '../lib/formulario';
+import { ancla } from '../tutoriales/ancla';
 import {
   campoDelFormulario,
   cuerpoNuevaCapacitacion,
   duracionInicial,
   type FormularioNuevaEntrada,
   formularioNuevaSchema,
+  horaSugerida,
+  hoyLocal,
   pasoDeCampo,
   PASOS,
 } from './formulario-capacitacion';
 import { MatriculaPersonal } from './MatriculaPersonal';
 import { SelectorDuracion } from './SelectorDuracion';
+import { SelectorHora } from './SelectorHora';
 
 type Campo = FieldPath<FormularioNuevaEntrada>;
 
@@ -73,18 +77,13 @@ function PasoDatos() {
         id="capacitacion-fecha"
         type="date"
         labelText="Fecha"
+        // El calendario no deja elegir días pasados
+        min={hoyLocal()}
         invalid={Boolean(error('fecha'))}
         invalidText={error('fecha')}
         {...register('fecha')}
       />
-      <TextInput
-        id="capacitacion-hora"
-        type="time"
-        labelText="Hora de inicio"
-        invalid={Boolean(error('hora'))}
-        invalidText={error('hora')}
-        {...register('hora')}
-      />
+      <SelectorHora id="capacitacion-hora" error={error('hora')} />
       <SelectorDuracion
         id="capacitacion-duracion"
         horas={register('duracion.horas')}
@@ -190,7 +189,7 @@ export function ModalNuevaCapacitacion({
     defaultValues: {
       tema: '',
       fecha: fechaInicial,
-      hora: HORA_POR_DEFECTO,
+      hora: horaSugerida(fechaInicial),
       duracion: duracionInicial(),
       detalle: '',
       temas: [{ titulo: '', descripcion: '' }],
@@ -269,6 +268,7 @@ export function ModalNuevaCapacitacion({
             />
             <ModalBody hasScrollingContent>
               <ProgressIndicator
+                {...ancla('capacitaciones.pasos')}
                 className="smo-modal-capacitacion__pasos"
                 currentIndex={paso}
                 spaceEqually
@@ -287,7 +287,7 @@ export function ModalNuevaCapacitacion({
                   onClose={() => setErrorGeneral(null)}
                 />
               )}
-              <section aria-label={PASOS[paso]!.titulo}>
+              <section {...ancla('capacitaciones.formulario')} aria-label={PASOS[paso]!.titulo}>
                 {paso === 0 && <PasoDatos />}
                 {paso === 1 && <PasoTemas />}
                 {paso === 2 && (
@@ -316,7 +316,11 @@ export function ModalNuevaCapacitacion({
               >
                 Anterior
               </Button>
-              <Button type="submit" disabled={isSubmitting}>
+              <Button
+                {...ancla(ultimo ? 'capacitaciones.registrar' : 'capacitaciones.siguiente')}
+                type="submit"
+                disabled={isSubmitting}
+              >
                 {ultimo ? (isSubmitting ? 'Registrando…' : 'Registrar capacitación') : 'Siguiente'}
               </Button>
             </ModalFooter>

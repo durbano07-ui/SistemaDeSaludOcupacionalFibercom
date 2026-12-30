@@ -57,6 +57,7 @@ import {
 import { useRegistrarAtencion } from '../lib/consultas-medico';
 import { formatearDia, formatearFechaHora } from '../lib/fecha';
 import { useFormulario } from '../lib/formulario';
+import { ancla } from '../tutoriales/ancla';
 import { BuscadorCie10 } from './BuscadorCie10';
 import { FilaMedicamento } from './FilaMedicamento';
 import { type NovedadesCuerpo, SiluetaCuerpo } from './SiluetaCuerpo';
@@ -532,7 +533,12 @@ export function ModalNuevaAtencion({
         iconDescription="Cerrar"
       />
       <ModalBody hasForm>
-        <div className="smo-etapas" role="tablist" aria-label="Etapas de la atención">
+        <div
+          {...ancla('atenciones.etapas')}
+          className="smo-etapas"
+          role="tablist"
+          aria-label="Etapas de la atención"
+        >
           {ETAPAS.map((nombre, i) => (
             <button
               key={nombre}
@@ -559,7 +565,13 @@ export function ModalNuevaAtencion({
             </button>
           ))}
         </div>
-        <form id={FORMULARIO} noValidate onSubmit={guardar} aria-label="Nueva atención">
+        <form
+          {...ancla('atenciones.formulario')}
+          id={FORMULARIO}
+          noValidate
+          onSubmit={guardar}
+          aria-label="Nueva atención"
+        >
           <Stack gap={6}>
             {borrador && (
               <div className="smo-borrador">
@@ -938,11 +950,17 @@ export function ModalNuevaAtencion({
           Anterior
         </Button>
         {etapa < ETAPAS.length - 1 && (
-          <Button kind="tertiary" onClick={() => irA(etapa + 1)}>
+          <Button {...ancla('atenciones.siguiente')} kind="tertiary" onClick={() => irA(etapa + 1)}>
             Siguiente
           </Button>
         )}
-        <Button kind="primary" type="submit" form={FORMULARIO} disabled={isSubmitting}>
+        <Button
+          {...ancla('atenciones.guardar')}
+          kind="primary"
+          type="submit"
+          form={FORMULARIO}
+          disabled={isSubmitting}
+        >
           {isSubmitting ? <InlineLoading description="Guardando…" /> : 'Guardar atención'}
         </Button>
       </ModalFooter>

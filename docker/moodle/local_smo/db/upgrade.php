@@ -11,5 +11,9 @@ function xmldb_local_smo_upgrade($oldversion) {
         \local_smo\asistencia_sin_nota::programar();
         upgrade_plugin_savepoint(true, 2026122202, 'local', 'smo');
     }
+    if ($oldversion < 2026122300) {
+        \local_smo\integracion::programar();
+        upgrade_plugin_savepoint(true, 2026122300, 'local', 'smo');
+    }
     return true;
 }

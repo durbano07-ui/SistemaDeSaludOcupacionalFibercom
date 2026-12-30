@@ -4,6 +4,7 @@ import { NOMBRES_MES } from '@smo/shared';
 
 import type { FiltrosAplicados } from '../lib/consultas-reportes';
 import { useOpcionesReporte } from '../lib/consultas-reportes';
+import { ancla } from '../tutoriales/ancla';
 
 export type PeriodoReporte = 'mes' | 'trimestre' | 'mes-o-trimestre' | 'anio';
 
@@ -35,6 +36,7 @@ export function BarraFiltros({
 
   return (
     <form
+      {...ancla('reportes.filtros')}
       className="smo-filtros"
       aria-label="Filtros del reporte"
       onSubmit={(evento) => {
@@ -122,7 +124,7 @@ export function BarraFiltros({
       </div>
 
       {onExportar && (
-        <div className="smo-filtros__exportar">
+        <div className="smo-filtros__exportar" {...ancla('reportes.exportar')}>
           <Button
             kind="tertiary"
             renderIcon={exportando === 'excel' ? undefined : Xls}

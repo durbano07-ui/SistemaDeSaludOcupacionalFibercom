@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { fechaLocal, fechaSchema } from '../fechas/fechas.js';
+import { fechaLocal, fechaSchema, horaLocalDeInstante } from '../fechas/fechas.js';
 
 // Capacitaciones del personal (Otras funciones → Capacitaciones). Cada capacitación se crea
 // también como curso en Moodle: cada subtema es una sección y el personal elegido queda matriculado.
@@ -83,6 +83,27 @@ export const EXTENSIONES_ANEXO = ['.jpg', '.jpeg', '.png'] as const;
 export function capacitacionIniciada(fecha: string, hoy = fechaLocal(new Date())): boolean {
   return fecha <= hoy;
 }
+
+/** Empezaría antes del minuto actual: hoy, a una hora que ya pasó (hora de Ecuador). */
+export function horaPasada(fecha: string, hora: string, ahora = new Date()): boolean {
+  return `${fecha}T${hora}` < horaLocalDeInstante(ahora);
+}
+
+export const MENSAJE_HORA_PASADA = 'La hora no puede ser anterior a la actual';
+
+/**
+ * Regla para un objeto con `fecha` y `hora`: una capacitación nueva no empieza antes de ahora. El
+ * error va en la hora, y se revisa aunque otros campos (de otros pasos) aún no sean válidos.
+ */
+export const reglaHoraNoPasada = {
+  revisar: (d: { fecha: string; hora: string }) => !horaPasada(d.fecha, d.hora),
+  opciones: {
+    path: ['hora'],
+    message: MENSAJE_HORA_PASADA,
+    when: ({ issues }: z.core.ParsePayload) =>
+      !issues.some((i) => i.path?.[0] === 'fecha' || i.path?.[0] === 'hora'),
+  },
+};
 
 /** Archivos que se aceptan como material de estudio. */
 export const EXTENSIONES_MATERIAL = [
@@ -182,26 +203,28 @@ export const temaCapacitacionSchema = z.object({
 });
 
 /** Datos de una capacitación nueva (campo `datos` del POST). */
-export const nuevaCapacitacionSchema = z.object({
-  tema: texto('Escribe el tema', 3, 200),
-  /** Día de inicio, 'YYYY-MM-DD': hoy o una fecha futura. */
-  fecha: fechaCapacitacion.refine(
-    (f) => f >= fechaLocal(new Date()),
-    'La fecha no puede ser anterior a hoy',
-  ),
-  hora: horaCapacitacion,
-  duracionMinutos: duracionMinutosSchema,
-  detalle: textoOpcional(2000),
-  temas: z
-    .array(temaCapacitacionSchema)
-    .min(1, 'Agrega al menos un subtema')
-    .max(LIMITES_CAPACITACION.temas, `Máximo ${LIMITES_CAPACITACION.temas} subtemas`),
-  /** Ids del personal a matricular. */
-  personal: z
-    .array(z.number().int().positive())
-    .min(1, 'Elige al menos una persona para matricular')
-    .transform((ids) => [...new Set(ids)]),
-});
+export const nuevaCapacitacionSchema = z
+  .object({
+    tema: texto('Escribe el tema', 3, 200),
+    /** Día de inicio, 'YYYY-MM-DD': hoy o una fecha futura. */
+    fecha: fechaCapacitacion.refine(
+      (f) => f >= fechaLocal(new Date()),
+      'La fecha no puede ser anterior a hoy',
+    ),
+    hora: horaCapacitacion,
+    duracionMinutos: duracionMinutosSchema,
+    detalle: textoOpcional(2000),
+    temas: z
+      .array(temaCapacitacionSchema)
+      .min(1, 'Agrega al menos un subtema')
+      .max(LIMITES_CAPACITACION.temas, `Máximo ${LIMITES_CAPACITACION.temas} subtemas`),
+    /** Ids del personal a matricular. */
+    personal: z
+      .array(z.number().int().positive())
+      .min(1, 'Elige al menos una persona para matricular')
+      .transform((ids) => [...new Set(ids)]),
+  })
+  .refine(reglaHoraNoPasada.revisar, reglaHoraNoPasada.opciones);
 export type NuevaCapacitacionEntrada = z.input<typeof nuevaCapacitacionSchema>;
 export type NuevaCapacitacion = z.output<typeof nuevaCapacitacionSchema>;
 
@@ -358,3 +381,15 @@ export const temaGuardadoSchema = z.object({
 });
 export type TemaGuardado = z.infer<typeof temaGuardadoSchema>;
 export const listaTemasGuardadosSchema = z.array(temaGuardadoSchema);
+
+/**
+ * `POST /capacitaciones/moodle/acceso`: entrar a Moodle con la cuenta propia sin escribir la
+ * contraseña. Con `idCapacitacion`, al curso de esa capacitación.
+ */
+export const accesoMoodleSchema = z.object({
+  idCapacitacion: z.number().int().positive().nullable().default(null),
+});
+export type AccesoMoodle = z.output<typeof accesoMoodleSchema>;
+/** Enlace de un solo uso: vale un minuto. */
+export const enlaceMoodleSchema = z.object({ url: z.url() });
+export type EnlaceMoodle = z.infer<typeof enlaceMoodleSchema>;

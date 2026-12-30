@@ -70,7 +70,7 @@ describe('Rutas protegidas', () => {
 });
 
 describe('Layout de administrador', () => {
-  it('tiene 7 opciones laterales y marca la activa', async () => {
+  it('tiene 8 opciones laterales y marca la activa', async () => {
     renderizarEn('/admin/usuarios', { usuario: USUARIO_ADMIN });
 
     const navegacion = await screen.findByRole('navigation', {
@@ -85,6 +85,7 @@ describe('Layout de administrador', () => {
       'Rendimiento',
       'Base de datos',
       'Logs',
+      'Tutoriales',
     ]);
     expect(within(navegacion).getByRole('link', { name: 'Usuarios' })).toHaveAttribute(
       'aria-current',

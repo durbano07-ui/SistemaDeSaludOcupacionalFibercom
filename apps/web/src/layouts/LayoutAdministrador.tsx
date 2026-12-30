@@ -1,4 +1,4 @@
-import { Settings } from '@carbon/icons-react';
+import { Help, Settings } from '@carbon/icons-react';
 import {
   Header,
   HeaderGlobalAction,
@@ -12,6 +12,7 @@ import { NavLink, Outlet } from 'react-router';
 import { useAuth } from '../auth/useAuth';
 import { Logo } from '../componentes/Logo';
 import { PanelPerfil } from '../componentes/PanelPerfil';
+import { ProveedorGuia } from '../tutoriales/ProveedorGuia';
 import { OPCIONES_ADMINISTRADOR } from './navegacion';
 
 export function LayoutAdministrador() {
@@ -21,7 +22,7 @@ export function LayoutAdministrador() {
   );
 
   return (
-    <>
+    <ProveedorGuia>
       <Header aria-label="Administración" className="smo-encabezado">
         <Logo inicio="/admin" />
         <HeaderGlobalBar>
@@ -45,12 +46,16 @@ export function LayoutAdministrador() {
               {titulo}
             </SideNavLink>
           ))}
+          {/* Sin permiso propio: todo administrador escribe las guías */}
+          <SideNavLink as={NavLink} to="/admin/tutoriales" renderIcon={Help}>
+            Tutoriales
+          </SideNavLink>
         </SideNavItems>
       </SideNav>
 
       <main className="smo-contenido-admin">
         <Outlet />
       </main>
-    </>
+    </ProveedorGuia>
   );
 }

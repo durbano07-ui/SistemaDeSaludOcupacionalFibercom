@@ -39,6 +39,7 @@ services:
       - ../bd/13-capacitacion-asistencia.sql:/docker-entrypoint-initdb.d/13-capacitacion-asistencia.sql:ro
       - ../bd/14-capacitacion-hora-seccion.sql:/docker-entrypoint-initdb.d/14-capacitacion-hora-seccion.sql:ro
       - ../bd/15-capacitacion-plan-recordatorios.sql:/docker-entrypoint-initdb.d/15-capacitacion-plan-recordatorios.sql:ro
+      - ../bd/16-tutoriales.sql:/docker-entrypoint-initdb.d/16-tutoriales.sql:ro
       - ./99-base-pruebas.sh:/docker-entrypoint-initdb.d/99-base-pruebas.sh:ro
     healthcheck:
       test: ['CMD', 'healthcheck.sh', '--connect', '--innodb_initialized']

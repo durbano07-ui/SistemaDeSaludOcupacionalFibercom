@@ -1,9 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
-import { fechaLocal, sumarDias } from '../fechas/fechas.js';
+import {
+  fechaLocal,
+  horaLocalDeInstante,
+  instanteDeHoraLocal,
+  sumarDias,
+} from '../fechas/fechas.js';
 import {
   capacitacionEdicionSchema,
   filtrosCapacitacionesSchema,
+  horaPasada,
+  MENSAJE_HORA_PASADA,
   nuevaCapacitacionSchema,
 } from './capacitacion.schema.js';
 
@@ -119,5 +126,34 @@ describe('filtrosCapacitacionesSchema', () => {
     });
     expect(filtrosCapacitacionesSchema.parse({ anio: '2026' })).toEqual({ anio: 2026 });
     expect(filtrosCapacitacionesSchema.safeParse({ anio: '2026', mes: '13' }).success).toBe(false);
+  });
+});
+
+describe('hora de inicio de una capacitación nueva', () => {
+  const hoy = fechaLocal(new Date());
+
+  it('no acepta hoy a una hora que ya pasó; sí a la misma hora o después', () => {
+    const ahora = instanteDeHoraLocal(`${hoy}T12:18`);
+    expect(horaPasada(hoy, '08:00', ahora)).toBe(true);
+    expect(horaPasada(hoy, '12:17', ahora)).toBe(true);
+    expect(horaPasada(hoy, '12:18', ahora)).toBe(false);
+    expect(horaPasada(hoy, '14:00', ahora)).toBe(false);
+    // Otro día, cualquier hora
+    expect(horaPasada(sumarDias(hoy, 1), '06:00', ahora)).toBe(false);
+  });
+
+  it('marca el error en la hora aunque falten datos de otros pasos', () => {
+    const r = nuevaCapacitacionSchema.safeParse({
+      ...valida,
+      fecha: hoy,
+      hora: '00:00',
+      personal: [],
+    });
+    const hora = r.error!.issues.find((i) => i.path[0] === 'hora');
+    // A las 00:00 de hoy ya pasó, salvo en el primer minuto del día
+    if (horaLocalDeInstante(new Date()) > `${hoy}T00:00`) {
+      expect(hora?.message).toBe(MENSAJE_HORA_PASADA);
+    }
+    expect(nuevaCapacitacionSchema.safeParse({ ...valida, hora: '00:00' }).success).toBe(true);
   });
 });

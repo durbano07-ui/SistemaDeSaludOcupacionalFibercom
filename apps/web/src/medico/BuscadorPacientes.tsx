@@ -3,6 +3,7 @@ import { Button, InlineLoading, InlineNotification, TextInput } from '@carbon/re
 import { useState } from 'react';
 
 import { useBusquedaPacientes, useRetardado } from '../lib/consultas-medico';
+import { ancla } from '../tutoriales/ancla';
 
 interface BuscadorPacientesProps {
   /** id del campo de búsqueda (único en la página: el modal y la pantalla de inicio conviven). */
@@ -27,6 +28,7 @@ export function BuscadorPacientes({ id, onSeleccionar, focoEnModal }: BuscadorPa
   return (
     <>
       <form
+        {...ancla('atenciones.buscar-paciente')}
         role="search"
         className="smo-busqueda"
         onSubmit={(evento) => {

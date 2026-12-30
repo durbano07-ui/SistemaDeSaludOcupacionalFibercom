@@ -9,7 +9,7 @@ defined('MOODLE_INTERNAL') || die();
  * usa como promedio de las evaluaciones y tareas. La asistencia se reporta aparte.
  */
 class asistencia_sin_nota {
-    /** Cuenta con que el sistema llama a Moodle (docker/moodle/configurar.php). */
+    /** Cuenta con que el sistema llama a Moodle (cli/configurar.php). */
     const CUENTA = 'smo_integracion';
     /** Número de identificación de los cursos del sistema. */
     const PREFIJO_CURSO = 'smo-cap-';

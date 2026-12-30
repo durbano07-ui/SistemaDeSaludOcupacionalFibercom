@@ -4,34 +4,44 @@ import type { FirmaMedico } from '../../common/firmas.js';
 import { COLOR, logo, SIN_BORDES } from '../../common/pdf/bloques.js';
 import { mm } from '../../common/pdf/pdf.service.js';
 import type { Content, TableCell } from '../../common/pdf/tipos.js';
+import type { VersionInforme } from './control-cambios.js';
 
 // Informe de capacitación con el formato del registro de Gestión SST (código 002): encabezado con
 // los datos del documento y «Control de cambios» en cada página; datos de la capacitación, temas
 // tratados y firma de quien lo elabora; después, la asistencia (si se tomó) y el anexo fotográfico.
 
-/** Datos del documento controlado. Se cambian aquí cuando se emita una nueva versión. */
+/**
+ * Datos fijos del documento. La versión, la vigencia y el control de cambios son los de cada
+ * capacitación: salen de su auditoría (control-cambios.ts).
+ */
 export const DOCUMENTO_INFORME = {
   titulo: 'INFORME DE CAPACITACIÓN',
   tipo: 'Registro',
   proceso: 'GESTIÓN SST',
   codigo: '002',
-  version: '1',
-  vigencia: '01-Enero-2026',
   empresa: 'FIBERCOM ECUADOR',
-  cambios: [
-    { version: '1', fecha: '01/01/2026', descripcion: 'Versión Inicial', aprobacion: '01/01/2026' },
-  ],
 } as const;
 
 const TAMANO = 10;
 const LATERAL = mm(20);
-/** Arriba, el encabezado; abajo, el control de cambios. */
-export const MARGENES_INFORME: [number, number, number, number] = [
-  LATERAL,
-  mm(40),
-  LATERAL,
-  mm(40),
-];
+/** Filas del control de cambios aunque haya menos versiones: el resto, vacías, como en el formato. */
+const FILAS_CAMBIOS = 4;
+/** Caracteres por línea de la descripción (estimado, letra de 7 pt), para medir la tabla. */
+const CARACTERES_LINEA = 60;
+const ALTO_LINEA = 12.5;
+
+/**
+ * Arriba, el encabezado; abajo, el control de cambios. El margen de abajo crece si hay más
+ * versiones (o descripciones largas) de las que caben en el espacio del formato.
+ */
+export function margenesInforme(cambios: VersionInforme[]): [number, number, number, number] {
+  const lineas = cambios.reduce(
+    (total, c) => total + Math.max(1, Math.ceil(c.descripcion.length / CARACTERES_LINEA)),
+    Math.max(0, FILAS_CAMBIOS - cambios.length),
+  );
+  const tabla = mm(4) + (2 + lineas) * ALTO_LINEA + mm(6);
+  return [LATERAL, mm(40), LATERAL, Math.max(mm(40), tabla)];
+}
 export const ANCHO_INFORME = 595.28 - 2 * LATERAL;
 
 export interface DatosInforme {
@@ -74,7 +84,13 @@ export const cedulaConGuion = (cedula: string) =>
 
 const BORDE = { hLineColor: () => COLOR.negro, vLineColor: () => COLOR.negro };
 
-export function encabezadoInforme(pagina: number, total: number): Content {
+/** Encabezado de cada página, con la versión y la vigencia de la última versión. */
+export const encabezadoInforme =
+  (ultima: VersionInforme) =>
+  (pagina: number, total: number): Content =>
+    encabezado(ultima.version, ultima.vigencia, pagina, total);
+
+function encabezado(version: string, vigencia: string, pagina: number, total: number): Content {
   const celda = (texto: string, valor: string): TableCell => ({
     text: [{ text: `${texto}: `, bold: true }, valor],
     fontSize: 7,
@@ -102,9 +118,9 @@ export function encabezadoInforme(pagina: number, total: number): Content {
             verticalAlignment: 'middle',
           },
           celda('TIPO', d.tipo),
-          celda('VERSIÓN', d.version),
+          celda('VERSIÓN', version),
         ],
-        [{}, {}, celda('PROCESO', d.proceso), celda('VIGENCIA', d.vigencia)],
+        [{}, {}, celda('PROCESO', d.proceso), celda('VIGENCIA', vigencia)],
         [{}, {}, celda('CÓDIGO', d.codigo), celda('PÁGINA', `${pagina} de ${total}`)],
       ],
     },
@@ -113,16 +129,20 @@ export function encabezadoInforme(pagina: number, total: number): Content {
   };
 }
 
-export function pieInforme(): Content {
+/** Control de cambios al pie de cada página: las versiones de esta capacitación. */
+export const pieInforme = (cambios: VersionInforme[]) => (): Content => pie(cambios);
+
+function pie(cambios: VersionInforme[]): Content {
   const cabeza = (texto: string): TableCell => ({ text: texto, bold: true, alignment: 'center' });
-  const filas: TableCell[][] = DOCUMENTO_INFORME.cambios.map((c) => [
+  const filas: TableCell[][] = cambios.map((c) => [
     { text: c.version, alignment: 'center' },
     { text: c.fecha, alignment: 'center' },
-    { text: c.descripcion, alignment: 'center' },
+    // Las descripciones largas, a la izquierda: centradas se leen mal en varias líneas
+    { text: c.descripcion, alignment: c.descripcion.length > 40 ? 'left' : 'center' },
     { text: c.aprobacion, alignment: 'center' },
   ]);
   // Filas vacías para registrar a mano las siguientes versiones, como en el formato impreso
-  while (filas.length < 4) filas.push(['', '', '', '']);
+  while (filas.length < FILAS_CAMBIOS) filas.push(['', '', '', '']);
   return {
     table: {
       widths: [45, 70, '*', 95],

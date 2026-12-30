@@ -7,6 +7,7 @@ import { useAuth, usePermiso } from '../auth/useAuth';
 import { leerBorrador } from '../lib/borrador-atencion';
 import { useAtencionesMes } from '../lib/consultas-medico';
 import { nombreMes, ultimosMeses } from '../lib/fecha';
+import { ancla } from '../tutoriales/ancla';
 import { BotonAtencionVirtual, ReunionEnCurso } from './AtencionVirtual';
 import { ModalDocumento } from './ModalDocumento';
 import { TablaAtenciones } from './TablaAtenciones';
@@ -45,7 +46,11 @@ export function PestanaAtenciones({ paciente, onNuevaAtencion }: PestanaAtencion
         {puedeRegistrar && (
           <div className="smo-barra__acciones">
             <BotonAtencionVirtual paciente={paciente} onRegistrar={onNuevaAtencion} />
-            <Button renderIcon={Add} onClick={() => onNuevaAtencion()}>
+            <Button
+              {...ancla('atenciones.nueva')}
+              renderIcon={Add}
+              onClick={() => onNuevaAtencion()}
+            >
               {hayBorrador ? 'Continuar atención' : 'Nueva atención'}
             </Button>
           </div>

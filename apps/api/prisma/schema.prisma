@@ -300,6 +300,7 @@ model Usuario {
   auditoriasRealizadas      Auditoria[]                     @relation("AuditoriasRealizadas")
   capacitacionesRegistradas Capacitacion[]                  @relation("CapacitacionRegistro")
   anexosCapacitacion        CapacitacionAnexo[]             @relation("CapacitacionAnexoSubida")
+  tutorialesActualizados    Tutorial[]                      @relation("TutorialActualiza")
   matriculasCapacitacion    CapacitacionMatricula[]         @relation("CapacitacionMatriculado")
   casos                     Caso[]
   documentosEnviados        EnvioDocumento[]
@@ -717,6 +718,36 @@ model CapacitacionAnexo {
   @@index([idCapacitacion], map: "ix_anexo_capacitacion")
   @@index([idUsuarioSubida], map: "ix_anexo_usuario")
   @@map("capacitacion_anexo")
+}
+
+/// Guía de uso del sistema. `modulo` decide quién la ve (bd/16)
+model Tutorial {
+  idTutorial         Int            @id @default(autoincrement()) @map("id_tutorial") @db.UnsignedInt
+  titulo             String         @db.VarChar(150)
+  modulo             String         @db.VarChar(30)
+  resumen            String?        @db.VarChar(500)
+  orden              Int            @default(0) @db.UnsignedSmallInt
+  publicado          Boolean        @default(true)
+  actualizadoEn      DateTime       @default(now()) @map("actualizado_en") @db.DateTime(0)
+  idUsuarioActualiza Int?           @map("id_usuario_actualiza") @db.UnsignedInt
+  actualizadoPor     Usuario?       @relation("TutorialActualiza", fields: [idUsuarioActualiza], references: [idUsuario], map: "fk_tutorial_usuario")
+  pasos              TutorialPaso[]
+
+  @@index([modulo, orden], map: "ix_tutorial_modulo")
+  @@index([idUsuarioActualiza], map: "fk_tutorial_usuario")
+  @@map("tutorial")
+}
+
+model TutorialPaso {
+  idPaso     Int      @id @default(autoincrement()) @map("id_paso") @db.UnsignedInt
+  idTutorial Int      @map("id_tutorial") @db.UnsignedInt
+  orden      Int      @db.UnsignedSmallInt
+  texto      String   @db.VarChar(1000)
+  ancla      String?  @db.VarChar(60)
+  tutorial   Tutorial @relation(fields: [idTutorial], references: [idTutorial], onDelete: Cascade, map: "fk_paso_tutorial")
+
+  @@unique([idTutorial, orden], map: "uk_paso_orden")
+  @@map("tutorial_paso")
 }
 
 enum ReunionVirtualEstadoEnvio {
