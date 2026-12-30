@@ -23,6 +23,7 @@ import {
   PaginaUsuarios,
   PantallaCapacitaciones,
   PantallaReportes,
+  PantallaTutoriales,
 } from './paginas-perezosas';
 
 /** Páginas del administrador ya construidas; el resto todavía es una página vacía. */
@@ -80,6 +81,14 @@ export const rutas: RouteObject[] = [
                 element: <PrimeraOpcionPermitida opciones={OPCIONES_ADMINISTRADOR} />,
               },
               ...rutasDeOpciones(OPCIONES_ADMINISTRADOR),
+              {
+                path: 'tutoriales',
+                element: (
+                  <Suspense fallback={<CargandoPagina />}>
+                    <PantallaTutoriales />
+                  </Suspense>
+                ),
+              },
             ],
           },
           {
@@ -106,6 +115,14 @@ export const rutas: RouteObject[] = [
                 element: (
                   <Suspense fallback={<CargandoPagina />}>
                     <PantallaCapacitaciones />
+                  </Suspense>
+                ),
+              },
+              {
+                path: 'tutoriales',
+                element: (
+                  <Suspense fallback={<CargandoPagina />}>
+                    <PantallaTutoriales />
                   </Suspense>
                 ),
               },

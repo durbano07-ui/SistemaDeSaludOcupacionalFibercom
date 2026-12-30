@@ -8,4 +8,10 @@ $functions = [
         'type' => 'write',
         'capabilities' => 'mod/attendance:takeattendances',
     ],
+    'local_smo_enlace_acceso' => [
+        'classname' => 'local_smo\external\enlace_acceso',
+        'description' => 'Enlace de un solo uso para entrar a Moodle desde el sistema',
+        'type' => 'write',
+        'capabilities' => 'local/smo:entrardesdesistema',
+    ],
 ];

@@ -1,4 +1,10 @@
-import { BadGatewayException, Logger, ServiceUnavailableException } from '@nestjs/common';
+import {
+  BadGatewayException,
+  BadRequestException,
+  ForbiddenException,
+  Logger,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Entorno } from '../../config/entorno.js';
@@ -23,6 +29,10 @@ class MoodleFalso {
   observaciones = new Map<number, string>();
   /** Si está instalado el complemento propio (local_smo). */
   conObservaciones = true;
+  /** Si el complemento propio ya da enlaces para entrar (local_smo 1.3). */
+  conAcceso = true;
+  /** Cuentas de administración: no entran con enlace. */
+  administradores = new Set<number>();
   sesiones: string[] = [];
   estados = [
     { id: 1, acronym: 'P' },
@@ -120,8 +130,21 @@ class MoodleFalso {
       case 'core_webservice_get_site_info':
         return {
           userid: 2,
-          functions: this.conObservaciones ? [{ name: 'local_smo_guardar_observaciones' }] : [],
+          functions: [
+            ...(this.conObservaciones ? [{ name: 'local_smo_guardar_observaciones' }] : []),
+            ...(this.conAcceso ? [{ name: 'local_smo_enlace_acceso' }] : []),
+          ],
         };
+      case 'local_smo_enlace_acceso': {
+        const userid = Number(d.get('userid'));
+        if (!this.conAcceso) return { exception: 'x', errorcode: 'accessexception' };
+        if (this.administradores.has(userid)) {
+          return { exception: 'x', errorcode: 'cuentanopermitida' };
+        }
+        return {
+          url: `https://moodle.example.com/local/smo/entrar.php?clave=k${userid}&curso=${d.get('courseid')}`,
+        };
+      }
       case 'local_smo_guardar_observaciones':
         for (let i = 0; d.has(`observaciones[${i}][studentid]`); i++) {
           this.observaciones.set(
@@ -325,6 +348,32 @@ describe('MoodleService', () => {
     expect(await s.asignarProfesor(7, '2026-01-15', persona('02', null))).toEqual([
       'Persona Ficticia 02 no quedó como profesor en Moodle: revisa que tenga un correo válido registrado.',
     ]);
+  });
+
+  it('da el enlace para entrar a Moodle y crea la cuenta si falta', async () => {
+    moodle.cuentas = [{ id: 1, username: '01', email: 'uno@example.com' }];
+    const s = servicio();
+    expect(await s.enlaceAcceso(persona('01', 'uno@example.com'), 7)).toBe(
+      'https://moodle.example.com/local/smo/entrar.php?clave=k1&curso=7',
+    );
+    // Sin cuenta: se crea con la cédula, y sin curso lleva a la página principal
+    expect(await s.enlaceAcceso(persona('02', 'dos@example.com'), null)).toMatch(/curso=0$/);
+    expect(moodle.cuentas.map((c) => c.username)).toEqual(['01', '02']);
+
+    await expect(s.enlaceAcceso(persona('03', null), null)).rejects.toThrow(
+      'necesitas un correo registrado',
+    );
+    await expect(s.enlaceAcceso(persona('04', 'correo-malo'), null)).rejects.toThrow(
+      BadRequestException,
+    );
+    moodle.administradores.add(1);
+    await expect(s.enlaceAcceso(persona('01', 'uno@example.com'), 7)).rejects.toThrow(
+      ForbiddenException,
+    );
+    moodle.conAcceso = false;
+    await expect(s.enlaceAcceso(persona('02', 'dos@example.com'), 7)).rejects.toThrow(
+      'local_smo 1.3',
+    );
   });
 
   it('pasa la asistencia en una sola sesión y solo envía lo que cambia', async () => {

@@ -3,6 +3,7 @@ import {
   type Capacitacion,
   type CapacitacionEdicion,
   capacitacionRespuestaSchema,
+  enlaceMoodleSchema,
   itemPlanSchema,
   listaAnexosCapacitacionSchema,
   listaAsistentesSchema,
@@ -136,6 +137,17 @@ export function useCrearEnMoodle() {
     mutationFn: (id: number) =>
       pedir(`/capacitaciones/${id}/moodle`, capacitacionRespuestaSchema, { method: 'POST' }),
     onSuccess: alCambiar,
+  });
+}
+
+/**
+ * Enlace de un solo uso para entrar a Moodle con la cuenta propia, sin escribir la contraseña; con
+ * el id de una capacitación, a su curso.
+ */
+export function useEntrarAMoodle() {
+  return useMutation({
+    mutationFn: (idCapacitacion: number | null) =>
+      enviar('/capacitaciones/moodle/acceso', enlaceMoodleSchema, { idCapacitacion }),
   });
 }
 

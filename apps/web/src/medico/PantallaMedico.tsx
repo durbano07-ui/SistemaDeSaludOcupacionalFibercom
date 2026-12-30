@@ -17,6 +17,7 @@ import { useAuth, usePermiso } from '../auth/useAuth';
 import { SinPermiso } from '../componentes/SinPermiso';
 import { useResumenPaciente } from '../lib/consultas-medico';
 import { registrarReciente } from '../lib/pacientes-recientes';
+import { ancla } from '../tutoriales/ancla';
 import { ModalBuscarPaciente } from './ModalBuscarPaciente';
 import { ModalNuevaAtencion } from './ModalNuevaAtencion';
 import { PanelInicio } from './PanelInicio';
@@ -64,7 +65,7 @@ export function PantallaMedico() {
   return (
     <div className="smo-medico">
       {verDatosClinicos && (
-        <aside className="smo-medico__tarjeta">
+        <aside className="smo-medico__tarjeta" {...ancla('atenciones.tarjeta')}>
           <TarjetaPaciente
             paciente={paciente}
             cargando={idPaciente !== null && resumen.isPending}
@@ -76,12 +77,17 @@ export function PantallaMedico() {
       <div className="smo-medico__principal">
         <Tile className="smo-contenedor smo-acciones">
           {verDatosClinicos && (
-            <Button renderIcon={UserMultiple} onClick={() => setBuscando(true)}>
+            <Button
+              {...ancla('atenciones.pacientes')}
+              renderIcon={UserMultiple}
+              onClick={() => setBuscando(true)}
+            >
               Pacientes
             </Button>
           )}
           {verReportes && (
             <Button
+              {...ancla('atenciones.reportes')}
               kind="tertiary"
               renderIcon={Report}
               onClick={() => void navegar('/medico/reportes')}
@@ -114,7 +120,11 @@ export function PantallaMedico() {
         {paciente && (
           <Tile className="smo-contenedor smo-pestanas">
             <Tabs>
-              <TabList aria-label="Secciones del paciente" contained={false}>
+              <TabList
+                {...ancla('atenciones.secciones')}
+                aria-label="Secciones del paciente"
+                contained={false}
+              >
                 <Tab>Atenciones</Tab>
                 <Tab>Historia clínica</Tab>
                 <Tab>Fichas y matrices</Tab>

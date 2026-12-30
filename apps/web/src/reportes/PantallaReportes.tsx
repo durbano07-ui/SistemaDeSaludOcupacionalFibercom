@@ -15,6 +15,7 @@ import { useNavigate } from 'react-router';
 import { descargar, ErrorApi } from '../lib/api';
 import { consulta, type FiltrosAplicados } from '../lib/consultas-reportes';
 import { dayjs, ZONA_HORARIA } from '../lib/fecha';
+import { ancla } from '../tutoriales/ancla';
 import { BarraFiltros, type PeriodoReporte } from './BarraFiltros';
 import { PestanaConsolidado } from './PestanaConsolidado';
 import { PestanaGestion } from './PestanaGestion';
@@ -140,7 +141,7 @@ export default function PantallaReportes() {
             setBorrador(filtrosDePestana(aplicados, PESTANAS[selectedIndex]!.periodo, mesActual));
           }}
         >
-          <TabList aria-label="Reportes" contained={false}>
+          <TabList {...ancla('reportes.pestanas')} aria-label="Reportes" contained={false}>
             {PESTANAS.map((p) => (
               <Tab key={p.nombre}>{p.nombre}</Tab>
             ))}

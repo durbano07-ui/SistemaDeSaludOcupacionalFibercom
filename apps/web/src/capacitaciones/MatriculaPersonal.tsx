@@ -19,12 +19,12 @@ import { useState } from 'react';
 
 import { usePersonalCapacitacion } from '../lib/consultas-capacitaciones';
 import { plural } from '../lib/plural';
-import { normalizar } from '../lib/texto';
+import { normalizar, textoMarcarTodo } from '../lib/texto';
 import { EstadoError } from './EstadoError';
 
 const unicos = (lista: string[]) => [...new Set(lista)].sort((a, b) => a.localeCompare(b, 'es'));
 
-/** Elegir del personal del sistema a quién matricular; «Seleccionar a todos» los mostrados. */
+/** Elegir del personal del sistema a quién matricular; «Marcar todo» marca a los mostrados. */
 export function MatriculaPersonal({
   seleccion,
   onCambiar,
@@ -124,13 +124,7 @@ export function MatriculaPersonal({
           de {personal.length}
         </span>
         <Button kind="ghost" size="sm" disabled={visibles.length === 0} onClick={alternarVisibles}>
-          {todosVisibles
-            ? filtrado
-              ? 'Quitar a los mostrados'
-              : 'Quitar a todos'
-            : filtrado
-              ? `Seleccionar a los ${visibles.length} mostrados`
-              : 'Seleccionar a todos'}
+          {textoMarcarTodo(todosVisibles, filtrado, visibles.length)}
         </Button>
       </div>
 

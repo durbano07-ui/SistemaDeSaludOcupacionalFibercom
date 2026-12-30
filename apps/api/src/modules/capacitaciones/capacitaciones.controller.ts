@@ -32,11 +32,14 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import {
+  type AccesoMoodle,
+  accesoMoodleSchema,
   calificacionesCapacitacionesSchema,
   type CapacitacionEdicion,
   capacitacionEdicionSchema,
   capacitacionRespuestaSchema,
   type CodigoRol,
+  enlaceMoodleSchema,
   type FiltrosCapacitaciones,
   filtrosCapacitacionesSchema,
   filtrosPlanSchema,
@@ -254,6 +257,20 @@ export class CapacitacionesController {
     @Body(new ZodValidationPipe(capacitacionEdicionSchema)) datos: CapacitacionEdicion,
   ) {
     return this.capacitaciones.actualizar(id, datos);
+  }
+
+  @Post('moodle/acceso')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Enlace de un solo uso (1 minuto) para entrar a Moodle con la cuenta propia',
+  })
+  @ApiBody({ schema: esquemaOpenApi(accesoMoodleSchema) })
+  @ApiOkResponse({ schema: esquemaOpenApi(enlaceMoodleSchema) })
+  accesoMoodle(
+    @UsuarioActual() usuario: UsuarioPeticion,
+    @Body(new ZodValidationPipe(accesoMoodleSchema)) datos: AccesoMoodle,
+  ) {
+    return this.capacitaciones.accesoMoodle(usuario.idUsuario, datos);
   }
 
   @Post(':id/moodle')

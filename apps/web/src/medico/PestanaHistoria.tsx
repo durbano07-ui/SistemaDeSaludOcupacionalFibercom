@@ -26,6 +26,7 @@ import { ErrorApi } from '../lib/api';
 import { useGuardarHistoria, useHistoria } from '../lib/consultas-medico';
 import { formatearDia } from '../lib/fecha';
 import { useFormulario } from '../lib/formulario';
+import { ancla } from '../tutoriales/ancla';
 import { HistoriaClinica } from './DocumentosClinicos';
 import { ModalImpresion } from './ModalImpresion';
 
@@ -82,7 +83,9 @@ export function PestanaHistoria({ paciente }: { paciente: ResumenPaciente }) {
         <p className="smo-vacio">El paciente todavía no tiene historia clínica.</p>
         {puedeEditar && (
           <div>
-            <Button onClick={() => setEditando(true)}>Abrir historia clínica</Button>
+            <Button {...ancla('atenciones.historia')} onClick={() => setEditando(true)}>
+              Abrir historia clínica
+            </Button>
           </div>
         )}
       </div>
@@ -114,7 +117,13 @@ export function PestanaHistoria({ paciente }: { paciente: ResumenPaciente }) {
             Ver historia clínica
           </Button>
           {puedeEditar && (
-            <Button kind="tertiary" size="md" renderIcon={Edit} onClick={() => setEditando(true)}>
+            <Button
+              {...ancla('atenciones.historia')}
+              kind="tertiary"
+              size="md"
+              renderIcon={Edit}
+              onClick={() => setEditando(true)}
+            >
               Editar
             </Button>
           )}

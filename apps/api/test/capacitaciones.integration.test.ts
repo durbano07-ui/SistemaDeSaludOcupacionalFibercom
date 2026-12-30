@@ -4,6 +4,7 @@ import { BadGatewayException, type INestApplication } from '@nestjs/common';
 import {
   calificacionesCapacitacionesSchema,
   capacitacionRespuestaSchema,
+  enlaceMoodleSchema,
   fechaLocal,
   horaLocalDeInstante,
   itemPlanSchema,
@@ -21,6 +22,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { type Correo, CorreoService } from '../src/common/correo/correo.service.js';
+import { PdfService } from '../src/common/pdf/pdf.service.js';
 import { CARPETA_MATERIAL } from '../src/modules/capacitaciones/material-capacitacion.js';
 import { MoodleService } from '../src/modules/capacitaciones/moodle.service.js';
 import { RecordatoriosTarea } from '../src/modules/capacitaciones/recordatorios.tarea.js';
@@ -170,6 +172,14 @@ describe('Capacitaciones (integración)', () => {
       campo: 'fecha',
       mensaje: 'La fecha no puede ser anterior a hoy',
     });
+    // Hoy, a una hora que ya pasó (salvo en el primer minuto del día)
+    if (horaLocalDeInstante(new Date()) > `${enDias(0)}T00:00`) {
+      const horaPasada = await crear(datos({ fecha: enDias(0), hora: '00:00' }), [pdf]).expect(400);
+      expect(horaPasada.body.errores).toContainEqual({
+        campo: 'hora',
+        mensaje: 'La hora no puede ser anterior a la actual',
+      });
+    }
 
     const sinArchivo = await crear(datos(), []).expect(400);
     expect(sinArchivo.body.errores).toContainEqual({
@@ -266,7 +276,8 @@ describe('Capacitaciones (integración)', () => {
       .expect(400);
     expect(vacio.body.errores[0].mensaje).toBe('Debe quedar al menos un subtema');
 
-    // Informe en PDF, con el subtema que quedó
+    // Informe en PDF, con el subtema que quedó y una versión por cada cambio en el control de cambios
+    const generar = vi.spyOn(app.get(PdfService), 'generar');
     const informe = await http()
       .get(`${ruta}/informe`)
       .set('Authorization', `Bearer ${tokenMedico}`)
@@ -279,6 +290,16 @@ describe('Capacitaciones (integración)', () => {
       .expect(200);
     expect(informe.headers['content-type']).toBe('application/pdf');
     expect((informe.body as Buffer).subarray(0, 5).toString()).toBe('%PDF-');
+    const opciones = generar.mock.calls.at(-1)![1]!;
+    generar.mockRestore();
+    const pie = JSON.stringify(opciones.piePagina!(1, 1));
+    expect(pie).toContain('Versión inicial');
+    expect(pie).toContain('Subtema agregado: «Primeros auxilios»');
+    const versiones = [...pie.matchAll(/"text":"(\d+)","alignment":"center"/g)].map((m) => m[1]);
+    expect(versiones.at(-1)).toBe(String(versiones.length));
+    expect(JSON.stringify(opciones.encabezadoPagina!(1, 1))).toContain(
+      `"VERSIÓN: ","bold":true},"${versiones.length}"`,
+    );
 
     await http().delete(ruta).set('Authorization', `Bearer ${tokenMedico}`).expect(204);
   });
@@ -819,6 +840,49 @@ describe('Capacitaciones (integración)', () => {
       await prisma.capacitacion.deleteMany({ where: { idCapacitacion: { in: [id, sinNotas] } } });
     }
     await descargar(`calificaciones?anio=${anio}`, tokenAdmin).expect(403);
+  });
+
+  it('da el enlace para entrar a Moodle con la cuenta propia, al curso si se indica', async () => {
+    const acceso = (cuerpo: object, t = tokenMedico) =>
+      http()
+        .post('/api/v1/capacitaciones/moodle/acceso')
+        .set('Authorization', `Bearer ${t}`)
+        .send(cuerpo);
+    await acceso({}).expect(503);
+
+    const id = await capacitacionEn('2033-03-03');
+    await prisma.capacitacion.update({
+      where: { idCapacitacion: id },
+      data: { idCursoMoodle: 80 },
+    });
+    const moodle = app.get(MoodleService);
+    try {
+      vi.spyOn(moodle, 'configurado').mockReturnValue(true);
+      const enlace = vi
+        .spyOn(moodle, 'enlaceAcceso')
+        .mockResolvedValue('https://moodle.example.com/local/smo/entrar.php?clave=abc');
+      const desde = new Date();
+
+      const res = await acceso({ idCapacitacion: id }).expect(200);
+      expect(enlaceMoodleSchema.parse(res.body).url).toContain('entrar.php');
+      expect(enlace).toHaveBeenLastCalledWith(
+        expect.objectContaining({ cedula: expect.any(String) }),
+        80,
+      );
+      await acceso({}).expect(200);
+      expect(enlace).toHaveBeenLastCalledWith(expect.anything(), null);
+      await acceso({ idCapacitacion: 999999 }).expect(404);
+      await acceso({ idCapacitacion: 'x' }).expect(400);
+      await acceso({}, tokenAdmin).expect(403);
+
+      const registros = await prisma.auditoria.findMany({
+        where: { entidad: 'moodle', fecha: { gte: desde } },
+      });
+      expect(registros.map((r) => r.accion)).toEqual(['iniciar_sesion', 'iniciar_sesion']);
+    } finally {
+      vi.restoreAllMocks();
+      await prisma.capacitacion.delete({ where: { idCapacitacion: id } });
+    }
   });
 
   it('recuerda por correo la capacitación el día anterior y el mismo día, una sola vez', async () => {

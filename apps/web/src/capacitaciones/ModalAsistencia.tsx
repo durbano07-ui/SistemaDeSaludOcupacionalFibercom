@@ -16,7 +16,8 @@ import { useEffect, useState } from 'react';
 
 import { useAsistencia, useGuardarAsistencia } from '../lib/consultas-capacitaciones';
 import { formatearDia } from '../lib/fecha';
-import { normalizar } from '../lib/texto';
+import { normalizar, textoMarcarTodo } from '../lib/texto';
+import { ancla } from '../tutoriales/ancla';
 import { ConfirmarCierre } from './ConfirmarCierre';
 import { EstadoError } from './EstadoError';
 import { mensajeDeError } from './formulario-capacitacion';
@@ -180,7 +181,7 @@ function Lista({
                   )
                 }
               >
-                {todos ? 'Quitar' : 'Marcar'} {filtrado ? `a los ${visibles.length}` : 'todo'}
+                {textoMarcarTodo(todos, filtrado, visibles.length)}
               </Button>
             </div>
             <p aria-live="polite">
@@ -230,7 +231,11 @@ function Lista({
         <Button kind="secondary" disabled={guardar.isPending} onClick={onIntentarCerrar}>
           Cancelar
         </Button>
-        <Button disabled={guardar.isPending || presentes.size === 0} onClick={enviar}>
+        <Button
+          {...ancla('capacitaciones.guardar-asistencia')}
+          disabled={guardar.isPending || presentes.size === 0}
+          onClick={enviar}
+        >
           {guardar.isPending ? 'Guardando…' : 'Guardar asistencia'}
         </Button>
       </ModalFooter>

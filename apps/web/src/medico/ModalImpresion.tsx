@@ -3,6 +3,8 @@ import { Button, ComposedModal, ModalBody, ModalFooter, ModalHeader } from '@car
 import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
+import { ancla } from '../tutoriales/ancla';
+
 interface ModalImpresionProps {
   titulo: string;
   onCerrar: () => void;
@@ -65,11 +67,23 @@ export function ModalImpresion({
           Cerrar
         </Button>
         {onEnviar && (
-          <Button kind="tertiary" renderIcon={Email} disabled={!documento} onClick={onEnviar}>
+          <Button
+            {...ancla('atenciones.enviar-correo')}
+            kind="tertiary"
+            renderIcon={Email}
+            disabled={!documento}
+            onClick={onEnviar}
+          >
             Enviar por correo
           </Button>
         )}
-        <Button kind="primary" renderIcon={Printer} disabled={!documento} onClick={imprimir}>
+        <Button
+          {...ancla('atenciones.imprimir')}
+          kind="primary"
+          renderIcon={Printer}
+          disabled={!documento}
+          onClick={imprimir}
+        >
           Imprimir / Guardar PDF
         </Button>
       </ModalFooter>

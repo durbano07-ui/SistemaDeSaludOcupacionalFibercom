@@ -5,10 +5,12 @@ import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 
 import { useAuth } from '../auth/useAuth';
+import { ancla } from '../tutoriales/ancla';
 
 /**
  * Módulos del sistema. Atenciones agrupa pacientes y reportes; se muestra a quien tiene alguno de
- * sus permisos. Capacitaciones todavía no tiene permiso propio.
+ * sus permisos. Capacitaciones todavía no tiene permiso propio. Los tutoriales tienen su propio botón
+ * en el encabezado (BotonTutoriales).
  */
 const MODULOS: {
   ruta: string;
@@ -45,6 +47,7 @@ export function PanelOtrasFunciones() {
   return (
     <>
       <HeaderGlobalAction
+        {...ancla('general.otras-funciones')}
         aria-label="Otras funciones"
         aria-expanded={abierto}
         isActive={abierto}

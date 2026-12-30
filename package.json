@@ -23,6 +23,7 @@
     "moodle:instalar": "bash docker/moodle/instalar.sh",
     "moodle:up": "docker compose -f docker/docker-compose.moodle.yml up -d",
     "moodle:down": "docker compose -f docker/docker-compose.moodle.yml down",
+    "moodle:empaquetar": "bash docker/moodle/empaquetar.sh",
     "db:studio": "pnpm --filter @smo/api prisma:studio",
     "prepare": "husky"
   },

@@ -19,6 +19,7 @@ import { z } from 'zod';
 import { useAuth } from '../auth/useAuth';
 import { ErrorApi, pedirSinRespuesta } from '../lib/api';
 import { useFormulario } from '../lib/formulario';
+import { ancla } from '../tutoriales/ancla';
 
 /**
  * Acciones del usuario en el encabezado: "Perfil" abre un panel con sus datos y "Cambiar
@@ -34,6 +35,7 @@ export function PanelPerfil() {
   return (
     <>
       <HeaderGlobalAction
+        {...ancla('general.perfil')}
         aria-label="Perfil"
         aria-expanded={abierto}
         isActive={abierto}
@@ -46,6 +48,7 @@ export function PanelPerfil() {
         <UserAvatar size={20} />
       </HeaderGlobalAction>
       <HeaderGlobalAction
+        {...ancla('general.cerrar-sesion')}
         aria-label="Cerrar sesión"
         tooltipAlignment="end"
         onClick={() => {
@@ -80,6 +83,7 @@ export function PanelPerfil() {
               />
             )}
             <Button
+              {...ancla('general.cambiar-contrasena')}
               kind="tertiary"
               size="md"
               renderIcon={Locked}

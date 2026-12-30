@@ -18,6 +18,7 @@ import {
   useReunionPendiente,
 } from '../lib/consultas-atencion-virtual';
 import { dayjs, ZONA_HORARIA } from '../lib/fecha';
+import { ancla } from '../tutoriales/ancla';
 
 // Atención virtual: el médico crea una reunión de Google Meet (desde la cuenta del consultorio),
 // el enlace le llega al paciente por correo y, al terminar, registra la atención enlazada.
@@ -191,7 +192,12 @@ export function BotonAtencionVirtual({ paciente, onRegistrar }: AtencionVirtualP
   const [abierto, setAbierto] = useState(false);
   return (
     <>
-      <Button kind="tertiary" renderIcon={VideoChat} onClick={() => setAbierto(true)}>
+      <Button
+        {...ancla('atenciones.virtual')}
+        kind="tertiary"
+        renderIcon={VideoChat}
+        onClick={() => setAbierto(true)}
+      >
         Atención virtual
       </Button>
       {abierto && (

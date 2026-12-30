@@ -35,13 +35,14 @@ fi
 # Complemento propio: siempre se copia, por si cambió
 en_web mkdir -p /var/www/html/local/smo
 en_web cp -r /opt/smo/local_smo/. /var/www/html/local/smo/
+# Los logos del proyecto pueden no ser legibles para www-data: se copian con permiso de lectura
+compose exec -T web install -D -m 644 -o www-data -g www-data /opt/marca/logo.png /var/www/html/local/smo/marca/logo.png
+compose exec -T web install -D -m 644 -o www-data -g www-data /opt/marca/icono.png /var/www/html/local/smo/marca/icono.png
 # Sin nada pendiente, responde que no hace falta actualizar
 en_web php /var/www/html/admin/cli/upgrade.php --non-interactive
 
-# Los logos del proyecto pueden no ser legibles para www-data: se copian con permiso de lectura
-compose exec -T web install -m 644 /opt/marca/logo.png /opt/marca/icono.png /tmp/
-en_web php /opt/smo/marca.php
-token=$(en_web php /opt/smo/configurar.php)
+en_web php /var/www/html/local/smo/cli/marca.php
+token=$(en_web php /var/www/html/local/smo/cli/configurar.php)
 [[ "$token" =~ ^[0-9a-f]{32}$ ]] || { echo 'No se obtuvo el token de Moodle' >&2; exit 1; }
 
 # El token queda solo en .env (fuera de Git); no se muestra

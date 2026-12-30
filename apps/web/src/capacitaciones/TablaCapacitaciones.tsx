@@ -23,10 +23,11 @@ import { type Capacitacion, capacitacionIniciada, NOMBRES_MES } from '@smo/share
 import { useCapacitaciones } from '../lib/consultas-capacitaciones';
 import { formatearDia } from '../lib/fecha';
 import { duracionMinutos } from '../lib/formato';
+import { ancla } from '../tutoriales/ancla';
 import { EstadoError } from './EstadoError';
 import type { Accion } from './ModalesCapacitacion';
 
-/** Botón (o enlace, con `href`) de solo ícono; el título aparece al pasar el cursor. */
+/** Botón de solo ícono; el título aparece al pasar el cursor. */
 function BotonIcono({
   icono,
   titulo,
@@ -36,9 +37,6 @@ function BotonIcono({
   titulo: string;
   disabled?: boolean;
   onClick?: () => void;
-  href?: string;
-  target?: string;
-  rel?: string;
 }) {
   return (
     <Button
@@ -53,27 +51,24 @@ function BotonIcono({
   );
 }
 
-/** El curso de Moodle: enlace si está creado; si quedó pendiente, el botón para crearlo. */
+/**
+ * El curso de Moodle: si está creado, el botón para abrirlo (con la cuenta propia, sin contraseña);
+ * si quedó pendiente, el botón para crearlo.
+ */
 function CursoMoodle({
   capacitacion: { tema, moodle },
   creando,
   onCrear,
+  onAbrir,
 }: {
   capacitacion: Capacitacion;
   creando: boolean;
   onCrear: () => void;
+  onAbrir: () => void;
 }) {
   if (moodle.estado === 'no_configurado') return '—';
   if (moodle.url) {
-    return (
-      <BotonIcono
-        icono={Launch}
-        titulo={`Abrir en Moodle ${tema}`}
-        href={moodle.url}
-        target="_blank"
-        rel="noreferrer"
-      />
-    );
+    return <BotonIcono icono={Launch} titulo={`Abrir en Moodle ${tema}`} onClick={onAbrir} />;
   }
   return (
     <BotonIcono
@@ -92,6 +87,7 @@ export function TablaCapacitaciones({
   onAccion,
   creandoEnMoodle,
   onCrearEnMoodle,
+  onAbrirEnMoodle,
 }: {
   anio: number;
   mes: number;
@@ -99,6 +95,8 @@ export function TablaCapacitaciones({
   /** Id de la capacitación que se está creando en Moodle. */
   creandoEnMoodle: number | null;
   onCrearEnMoodle: (capacitacion: Capacitacion) => void;
+  /** Entra al curso de Moodle con la cuenta propia. */
+  onAbrirEnMoodle: (capacitacion: Capacitacion) => void;
 }) {
   const consulta = useCapacitaciones(anio, mes);
   const periodo = `${NOMBRES_MES[mes - 1]} ${anio}`;
@@ -131,7 +129,7 @@ export function TablaCapacitaciones({
   const conMoodle = lista.some((c) => c.moodle.estado !== 'no_configurado');
 
   return (
-    <div className="smo-tabla-desplazable">
+    <div className="smo-tabla-desplazable" {...ancla('capacitaciones.tabla')}>
       <Table size="lg" aria-label={`Capacitaciones de ${periodo}`}>
         <TableHead>
           <TableRow>
@@ -177,6 +175,7 @@ export function TablaCapacitaciones({
                     capacitacion={c}
                     creando={creandoEnMoodle === c.id}
                     onCrear={() => onCrearEnMoodle(c)}
+                    onAbrir={() => onAbrirEnMoodle(c)}
                   />
                 </TableCell>
               )}

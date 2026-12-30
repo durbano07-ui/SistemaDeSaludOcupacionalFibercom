@@ -11,6 +11,7 @@ import {
 import type { AtencionListada, EnvioRealizado, TipoDocumento } from '@smo/shared';
 
 import { formatearFecha, formatearFechaHora } from '../lib/fecha';
+import { ancla } from '../tutoriales/ancla';
 
 interface TablaAtencionesProps {
   atenciones: AtencionListada[];
@@ -61,7 +62,7 @@ export function TablaAtenciones({
     );
 
   return (
-    <div className="smo-tabla-desplazable">
+    <div className="smo-tabla-desplazable" {...ancla('atenciones.lista')}>
       <Table size="md" aria-label={etiqueta}>
         <TableHead>
           <TableRow>
